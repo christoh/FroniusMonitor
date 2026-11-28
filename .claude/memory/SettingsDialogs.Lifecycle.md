@@ -769,6 +769,17 @@ Since 2026-11-28 the Settings menu also carries the server itself (`SettingsMenu
   then stops the application a second later, and whoever runs it - Docker with `restart: always`, a service -
   starts it on the new file. Where nothing restarts it, the offer is a shutdown, and the dialog says so before it
   makes it.
+- **That only holds because `ServerSettingsMapper.ApplyTo` never writes into a section, it replaces it.** The
+  running services hold the section objects they were started with: `UserList.Authentication` *is*
+  `Settings.Authentication` (`Program` hands over the reference), and the authentication reads it on every
+  request; the Toshiba collector's `Connection` *is* `Settings.ToshibaHvac` and logs in again with it. Until
+  2026-11-28 the mapper wrote into both, so Basic/cookie authentication and the token lifetime changed at once,
+  the guest account (copied into `UserList` as a `bool`) only after the restart, and the Toshiba credentials at
+  the next login - and with the restart declined, the server ran on half of each file. Now every section is a new
+  object; the Toshiba one takes over the session and Azure device id of the old one. Measured by
+  `ServerSettingsTests.A_write_leaves_the_sections_the_running_server_holds_as_they_were`. Nothing calls
+  `SettingsChangeTracker.NotifySettingsChanged`, so the options are built once and never see the new objects;
+  if that ever changes, this bullet has to be looked at again.
 - **A write the server refuses changes nothing.** `ServerSettingsMapper.Validate` asks what can be asked without
   starting the server (the Modbus listen address parses, the polling intervals are longer than zero, a mapping's
   phase is 1 to 3, a listen URL is one Kestrel can take - wildcard hosts included, which no `Uri` parses) and the

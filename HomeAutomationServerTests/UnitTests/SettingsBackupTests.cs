@@ -26,7 +26,7 @@ public sealed class SettingsBackupTests : IDisposable
 
         Assert.Equal(FileName + ".bak", backup);
         File.WriteAllText(FileName, "as it is now");
-        Assert.Equal("as it was", File.ReadAllText(backup));
+        Assert.Equal("as it was", File.ReadAllText(backup!));
         Assert.False(Directory.Exists(Fallback));
     }
 
@@ -42,7 +42,7 @@ public sealed class SettingsBackupTests : IDisposable
         var backup = Settings.BackUp(Fallback, FileName);
 
         Assert.Equal(Path.Combine(Fallback, "Settings.xml.bak"), backup);
-        Assert.Equal("as it was", File.ReadAllText(backup));
+        Assert.Equal("as it was", File.ReadAllText(backup!));
     }
 
     [Fact]

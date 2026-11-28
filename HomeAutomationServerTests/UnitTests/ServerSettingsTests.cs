@@ -137,6 +137,43 @@ public sealed class ServerSettingsTests : IDisposable
     }
 
     [Fact]
+    public void A_write_leaves_the_sections_the_running_server_holds_as_they_were()
+    {
+        // The running server holds these very objects - the authentication through UserList, the Toshiba collector
+        // its connection - and reads them while it runs. Written into, they would take effect before the restart.
+        var settings = Full();
+        var authentication = settings.Authentication;
+        var toshiba = settings.ToshibaHvac!;
+        var webServer = settings.WebServerSettings;
+        var collector = settings.Gen24DataCollector;
+
+        var dto = ServerSettingsMapper.ToDto(settings);
+        dto.Authentication.EnableBasicAuthentication = false;
+        dto.Authentication.BearerTokenLifetimeMinutes = 5;
+        dto.ToshibaHvac!.UserName = "other@example.com";
+        dto.ToshibaHvac.Password = "other-pw";
+        dto.WebServerUrls = ["http://*:9090"];
+        dto.Gen24DataCollector.RefreshRate = TimeSpan.FromSeconds(9);
+
+        ServerSettingsMapper.ApplyTo(settings, dto);
+
+        // What the file will say...
+        Assert.False(settings.Authentication.EnableBasicAuthentication);
+        Assert.Equal(5, settings.Authentication.BearerTokenLifetimeMinutes);
+        Assert.Equal("other@example.com", settings.ToshibaHvac!.UserName);
+        Assert.Equal(["http://*:9090"], settings.WebServerSettings.Urls!);
+        Assert.Equal(TimeSpan.FromSeconds(9), settings.Gen24DataCollector.RefreshRate);
+
+        // ...and what the running server goes on with until it starts again.
+        Assert.True(authentication.EnableBasicAuthentication);
+        Assert.Equal(45, authentication.BearerTokenLifetimeMinutes);
+        Assert.Equal("ac@example.com", toshiba.UserName);
+        Assert.Equal("ac-pw", toshiba.Password);
+        Assert.Equal(["http://*:8080"], webServer.Urls!);
+        Assert.Equal(TimeSpan.FromSeconds(2), collector.RefreshRate);
+    }
+
+    [Fact]
     public void A_section_that_is_switched_off_leaves_the_file()
     {
         var settings = Full();

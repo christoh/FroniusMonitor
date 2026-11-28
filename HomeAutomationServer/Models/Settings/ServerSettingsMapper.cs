@@ -76,9 +76,18 @@ public static class ServerSettingsMapper
     }
 
     /// <summary>
-    /// Writes <paramref name="dto"/> into <paramref name="settings"/>, in place: the instance the server was
-    /// started with is the one its singletons hold, and <see cref="Settings.SaveAsync"/> writes that same one.
+    /// Writes <paramref name="dto"/> into <paramref name="settings"/>: into the instance the server was started
+    /// with, because that is the one its singletons hold and <see cref="Settings.SaveAsync"/> writes - but never into
+    /// a section of it. Every section is a new object, its lists included.
     /// </summary>
+    /// <remarks>
+    /// The running services hold the sections they were started with: the authentication reads
+    /// <see cref="Settings.Authentication"/> on every request through <c>UserList</c>, and the Toshiba collector
+    /// logs in again with the very <see cref="Settings.ToshibaHvac"/> it was given. A value written into one of those
+    /// would take effect at once - half of the file before the restart that Apply offers, and the rest after it, or
+    /// not at all where the user declines the restart. Given new objects, the running server keeps what it was
+    /// started with until it starts again, every part of it alike.
+    /// </remarks>
     /// <exception cref="ArgumentException">A value the server cannot run with. Nothing has been changed then.</exception>
     public static void ApplyTo(Settings settings, ServerSettings dto)
     {
@@ -91,17 +100,30 @@ public static class ServerSettingsMapper
         settings.Gen24Connections = [.. dto.Gen24Connections.Select(FromDto)];
         settings.ModbusMappings = [.. dto.ModbusMappings.Select(mapping => new ModbusMapping { ModbusAddress = mapping.ModbusAddress, SerialNumber = mapping.SerialNumber.Trim(), Phase = mapping.Phase })];
         settings.SunSpecClients = [.. dto.SunSpecClients.Select(client => new ModbusConnection { HostName = client.HostName.Trim(), Port = client.Port, ModbusAddress = client.ModbusAddress })];
-        settings.Gen24DataCollector.RefreshRate = dto.Gen24DataCollector.RefreshRate;
-        settings.Gen24DataCollector.ConfigRefreshRate = dto.Gen24DataCollector.ConfigRefreshRate;
-        settings.Gen24DataCollector.LogDirectory = dto.Gen24DataCollector.LogDirectory.Trim();
-        settings.EnableGuestAccount = dto.EnableGuestAccount;
-        settings.Authentication.BearerTokenLifetimeMinutes = dto.Authentication.BearerTokenLifetimeMinutes;
-        settings.Authentication.EnableBasicAuthentication = dto.Authentication.EnableBasicAuthentication;
-        settings.Authentication.EnableCookieAuthentication = dto.Authentication.EnableCookieAuthentication;
-        settings.WebServerSettings.Urls = dto.WebServerUrls.Where(url => !string.IsNullOrWhiteSpace(url)).Select(url => url.Trim()).ToArray() is { Length: > 0 } urls ? urls : null;
-        settings.WebServerSettings.TrustedProxies = dto.TrustedProxies.Where(proxy => !string.IsNullOrWhiteSpace(proxy)).Select(proxy => proxy.Trim()).ToArray() is { Length: > 0 } proxies ? proxies : null;
 
-        settings.ToshibaHvac = dto.ToshibaHvac is { } toshiba ? ApplyTo(settings.ToshibaHvac ?? new ToshibaHvacSettings(), toshiba) : null;
+        settings.Gen24DataCollector = new Gen24DataCollectorParameters
+        {
+            RefreshRate = dto.Gen24DataCollector.RefreshRate,
+            ConfigRefreshRate = dto.Gen24DataCollector.ConfigRefreshRate,
+            LogDirectory = dto.Gen24DataCollector.LogDirectory.Trim(),
+        };
+
+        settings.EnableGuestAccount = dto.EnableGuestAccount;
+
+        settings.Authentication = new AuthenticationSettings
+        {
+            BearerTokenLifetimeMinutes = dto.Authentication.BearerTokenLifetimeMinutes,
+            EnableBasicAuthentication = dto.Authentication.EnableBasicAuthentication,
+            EnableCookieAuthentication = dto.Authentication.EnableCookieAuthentication,
+        };
+
+        settings.WebServerSettings = new WebServerSettings
+        {
+            Urls = dto.WebServerUrls.Where(url => !string.IsNullOrWhiteSpace(url)).Select(url => url.Trim()).ToArray() is { Length: > 0 } urls ? urls : null,
+            TrustedProxies = dto.TrustedProxies.Where(proxy => !string.IsNullOrWhiteSpace(proxy)).Select(proxy => proxy.Trim()).ToArray() is { Length: > 0 } proxies ? proxies : null,
+        };
+
+        settings.ToshibaHvac = dto.ToshibaHvac is { } toshiba ? FromDto(toshiba, settings.ToshibaHvac) : null;
 
         settings.EnergyData = dto.EnergyData is { } energyData
             ? new EnergyDataSettings
@@ -204,11 +226,22 @@ public static class ServerSettingsMapper
         return connection;
     }
 
-    private static ToshibaHvacSettings ApplyTo(ToshibaHvacSettings settings, ToshibaServerSettings dto)
+    /// <summary>
+    /// A new Toshiba section, which takes over the session and the Azure device id of <paramref name="previous"/> -
+    /// state, not setup - so that they survive the write. A new object rather than <paramref name="previous"/>
+    /// written into, because the running collector logs in with that one; see <see cref="ApplyTo(Settings, ServerSettings)"/>.
+    /// </summary>
+    private static ToshibaHvacSettings FromDto(ToshibaServerSettings dto, ToshibaHvacSettings? previous)
     {
-        // On the instance there is, so that its session and Azure device id - state, not setup - survive the write.
-        ApplyTo<ToshibaHvacSettings>(settings, dto);
-        settings.MappingRefreshMinutes = dto.MappingRefreshMinutes;
+        var settings = ApplyTo(new ToshibaHvacSettings { MappingRefreshMinutes = dto.MappingRefreshMinutes }, dto);
+
+        if (previous != null)
+        {
+            settings.AzureDeviceId = previous.AzureDeviceId;
+            settings.Session = previous.Session;
+            settings.SessionTime = previous.SessionTime;
+        }
+
         return settings;
     }
 
