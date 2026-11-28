@@ -35,7 +35,7 @@ public class SettingsController(Settings settings, ILogger<SettingsController> l
 
     /// <summary>
     /// Writes the whole of the setup back to <c>Settings.xml</c>. What <see cref="ServerSettings"/> does not carry -
-    /// the users, and the Toshiba session while its section stays - keeps the value the server holds; see
+    /// the users, and the Toshiba session while its section and account stay - keeps the value the server holds; see
     /// <see cref="ServerSettingsMapper"/>.
     /// </summary>
     /// <remarks>

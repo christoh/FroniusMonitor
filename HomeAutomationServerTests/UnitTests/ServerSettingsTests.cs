@@ -123,17 +123,43 @@ public sealed class ServerSettingsTests : IDisposable
         var settings = Full();
         var azureDeviceId = settings.ToshibaHvac!.AzureDeviceId;
         var dto = ServerSettingsMapper.ToDto(settings);
-        dto.ToshibaHvac!.UserName = "other@example.com";
+
+        // Still the same account: a new password, the user name in other case, the address with a slash at its end.
+        dto.ToshibaHvac!.Password = "new-ac-pw";
+        dto.ToshibaHvac.UserName = "AC@Example.com";
+        dto.ToshibaHvac.BaseUrl += "/";
 
         ServerSettingsMapper.ApplyTo(settings, dto);
 
         var user = Assert.Single(settings.Users);
         Assert.Equal("admin", user.Username);
         Assert.True(user.Authenticate("admin-pw"));
-        Assert.Equal("other@example.com", settings.ToshibaHvac.UserName);
+        Assert.Equal("new-ac-pw", settings.ToshibaHvac!.Password);
         Assert.Equal("session-token", settings.ToshibaHvac.Session!.AccessToken);
         Assert.Equal(azureDeviceId, settings.ToshibaHvac.AzureDeviceId);
         Assert.Equal(new DateTime(2026, 1, 2, 3, 4, 5, DateTimeKind.Utc), settings.ToshibaHvac.SessionTime);
+    }
+
+    [Theory]
+    [InlineData("other@example.com", null)]
+    [InlineData(null, "https://elsewhere.example.com")]
+    public void The_session_of_one_toshiba_account_is_not_kept_for_another(string? userName, string? baseUrl)
+    {
+        // Kept, the server would log the new account in with the old one's token after the restart - no login is
+        // made while a stored token works, and it works for months - and show it the old one's air conditioners.
+        var settings = Full();
+        var azureDeviceId = settings.ToshibaHvac!.AzureDeviceId;
+        var dto = ServerSettingsMapper.ToDto(settings);
+        dto.ToshibaHvac!.UserName = userName ?? dto.ToshibaHvac.UserName;
+        dto.ToshibaHvac.BaseUrl = baseUrl ?? dto.ToshibaHvac.BaseUrl;
+
+        ServerSettingsMapper.ApplyTo(settings, dto);
+
+        Assert.Null(settings.ToshibaHvac!.Session);
+        Assert.Equal(default, settings.ToshibaHvac.SessionTime);
+
+        // The device id names this installation, not the account, and stays.
+        Assert.Equal(azureDeviceId, settings.ToshibaHvac.AzureDeviceId);
     }
 
     [Fact]

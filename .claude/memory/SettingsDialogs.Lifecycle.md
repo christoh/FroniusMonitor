@@ -42,6 +42,8 @@ paths:
   - HomeAutomationServer/Models/Settings/ServerSettingsMapper.cs
   - HomeAutomationServer/Models/Settings/Settings.cs
   - Fronius/Models/WebApi/ServerSettings.cs
+  - HomeAutomationServer/Models/Settings/ToshibaHvacSettings.cs
+  - HomeAutomationServer/Services/ToshibaHvacSessionStore.cs
 ---
 
 # Lifecycle contract: the settings dialogs
@@ -761,9 +763,19 @@ Since 2026-11-28 the Settings menu also carries the server itself (`SettingsMenu
   `Administrator`. `ServerSettingsMapper` on the server is the one place that knows both shapes; a field added to
   the file is added there once for both directions.
 - **Two things are not in it, and a write keeps them:** the users (the user management dialog owns them, through
-  `api/Identity/users`) and, while its section stays, the Toshiba session and Azure device id, which are the
+  `api/Identity/users`) and, while its section stays, the Toshiba Azure device id and session, which are the
   server's state rather than setup. Switching a section off in the dialog removes it from the file, state
   included - that is what the switch means.
+- **The Toshiba session is kept only for the account it belongs to** (`ToshibaHvacSettings.IsSameAccountAs`: user
+  name and address, neither by case, the address without a trailing slash; a new password is still the same
+  account). Until 2026-11-28 it was kept whatever account the dialog wrote, and because the service uses a stored
+  session without logging in, and Toshiba's last for months, the server would have shown a new account the old
+  one's air conditioners after the restart. The Azure device id stays regardless: it names the installation.
+  The same rule guards `ToshibaHvacSessionStore`: until the restart the collector logs in with the connection it
+  was started with, so a login after the dialog wrote another account - or switched the section off - is the old
+  account's, and the store does not put it into the file (nor, any more, a Toshiba section back into it). It asks
+  the collector's `IOptionsMonitor` for that connection, which built its value when the collector started; an
+  `IOptions` of its own would build one from the new section and see no difference. `ToshibaHvacSessionStoreTests`.
 - **Saving changes nothing until the server starts again.** Almost everything in the file is read once in
   `Program` while the host is built, so Apply ends by offering the restart: `POST api/Settings/restart` answers,
   then stops the application a second later, and whoever runs it - Docker with `restart: always`, a service -
@@ -776,7 +788,8 @@ Since 2026-11-28 the Settings menu also carries the server itself (`SettingsMenu
   2026-11-28 the mapper wrote into both, so Basic/cookie authentication and the token lifetime changed at once,
   the guest account (copied into `UserList` as a `bool`) only after the restart, and the Toshiba credentials at
   the next login - and with the restart declined, the server ran on half of each file. Now every section is a new
-  object; the Toshiba one takes over the session and Azure device id of the old one. Measured by
+  object; the Toshiba one takes over the Azure device id of the old one, and its session for the same account.
+  Measured by
   `ServerSettingsTests.A_write_leaves_the_sections_the_running_server_holds_as_they_were`. Nothing calls
   `SettingsChangeTracker.NotifySettingsChanged`, so the options are built once and never see the new objects;
   if that ever changes, this bullet has to be looked at again.

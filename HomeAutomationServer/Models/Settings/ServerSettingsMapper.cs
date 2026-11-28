@@ -7,8 +7,8 @@ namespace De.Hochstaetter.HomeAutomationServer.Models.Settings;
 /// </summary>
 /// <remarks>
 /// What the dialog does not carry stays as it is when it writes back: the users (the user management dialog owns
-/// them) and, while the Toshiba section stays, its session and Azure device id, which are the server's own state
-/// rather than setup. Removing a section removes that state with it.
+/// them) and, while the Toshiba section stays, its Azure device id and - while the account stays the same - its
+/// session, which are the server's own state rather than setup. Removing a section removes that state with it.
 /// </remarks>
 public static class ServerSettingsMapper
 {
@@ -227,17 +227,25 @@ public static class ServerSettingsMapper
     }
 
     /// <summary>
-    /// A new Toshiba section, which takes over the session and the Azure device id of <paramref name="previous"/> -
-    /// state, not setup - so that they survive the write. A new object rather than <paramref name="previous"/>
+    /// A new Toshiba section, which takes over the state of <paramref name="previous"/> - not setup, so not in the
+    /// dialog - that still applies: the Azure device id always, because it names this installation whatever the
+    /// account, and the session only while the account stays the same (see
+    /// <see cref="ToshibaHvacSettings.IsSameAccountAs"/>). A new object rather than <paramref name="previous"/>
     /// written into, because the running collector logs in with that one; see <see cref="ApplyTo(Settings, ServerSettings)"/>.
     /// </summary>
     private static ToshibaHvacSettings FromDto(ToshibaServerSettings dto, ToshibaHvacSettings? previous)
     {
         var settings = ApplyTo(new ToshibaHvacSettings { MappingRefreshMinutes = dto.MappingRefreshMinutes }, dto);
 
-        if (previous != null)
+        if (previous == null)
         {
-            settings.AzureDeviceId = previous.AzureDeviceId;
+            return settings;
+        }
+
+        settings.AzureDeviceId = previous.AzureDeviceId;
+
+        if (settings.IsSameAccountAs(previous))
+        {
             settings.Session = previous.Session;
             settings.SessionTime = previous.SessionTime;
         }

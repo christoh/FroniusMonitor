@@ -8,8 +8,9 @@ namespace De.Hochstaetter.Fronius.Models.WebApi;
 /// <remarks>
 /// Two things of the file are not in here, and the server keeps what it holds for both when this is written back:
 /// the users, which the user management dialog edits through <c>api/Identity/users</c>, and the state the server
-/// manages itself - the Toshiba session and the Azure device id it was drawn under. Writing this back with a
-/// section set to <see langword="null"/> removes that section from the file, session included.
+/// manages itself - the Toshiba session and the Azure device id it was drawn under. The session only while the
+/// Toshiba account stays the same: it is that account's, and with another one written here it is dropped. Writing
+/// this back with a section set to <see langword="null"/> removes that section from the file, session included.
 /// </remarks>
 public class ServerSettings
 {

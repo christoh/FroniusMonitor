@@ -50,4 +50,19 @@ public class ToshibaHvacSettings : WebConnection
     /// <summary>When <see cref="Session" /> was obtained, UTC.</summary>
     [XmlAttribute, DefaultValue(typeof(DateTime), "0001-01-01T00:00:00")]
     public DateTime SessionTime { get; set; }
+
+    /// <summary>
+    ///     Whether <paramref name="other" /> logs into the same account as this: the same user name at the same
+    ///     address, neither told apart by case nor the address by a slash at its end. The password is not asked - a
+    ///     new one is still the same account, and the account is what a <see cref="Session" /> belongs to.
+    /// </summary>
+    /// <remarks>
+    ///     A session is only ever kept or stored for the account it was obtained for. The service uses a stored one
+    ///     without logging in, and it lasts for months: kept for another account, it would show that account the
+    ///     air conditioners of the old one until Toshiba finally rejected it.
+    /// </remarks>
+    public bool IsSameAccountAs(WebConnection? other) =>
+        other != null &&
+        string.Equals(UserName.Trim(), other.UserName.Trim(), StringComparison.OrdinalIgnoreCase) &&
+        string.Equals(BaseUrl.Trim().TrimEnd('/'), other.BaseUrl.Trim().TrimEnd('/'), StringComparison.OrdinalIgnoreCase);
 }
