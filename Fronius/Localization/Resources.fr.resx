@@ -1864,4 +1864,157 @@
   <data name="OpenApiDocument" xml:space="preserve">
     <value>Document OpenAPI</value>
   </data>
+  <data name="ModbusServerPort" xml:space="preserve">
+    <value>Port du serveur Modbus</value>
+  </data>
+  <data name="PingTimeout" xml:space="preserve">
+    <value>Délai du ping (ms)</value>
+  </data>
+  <data name="PriceRegion" xml:space="preserve">
+    <value>Zone de prix</value>
+  </data>
+  <data name="ModbusAddress" xml:space="preserve">
+    <value>Adresse Modbus</value>
+  </data>
+  <data name="RefreshMinutes" xml:space="preserve">
+    <value>Actualisation (minutes)</value>
+  </data>
+  <data name="Enabled" xml:space="preserve">
+    <value>Activé</value>
+  </data>
+  <data name="ConfigPollingInterval" xml:space="preserve">
+    <value>Intervalle d&apos;interrogation de la configuration</value>
+  </data>
+  <data name="EnableGuestAccount" xml:space="preserve">
+    <value>Activer le compte invité intégré</value>
+  </data>
+  <data name="LogDirectory" xml:space="preserve">
+    <value>Dossier des journaux</value>
+  </data>
+  <data name="RestartServer" xml:space="preserve">
+    <value>Redémarrer le serveur</value>
+  </data>
+  <data name="ServerSettingsInvalidPhase" xml:space="preserve">
+    <value>La correspondance pour {0} indique la phase {1} ; une phase vaut 1, 2 ou 3</value>
+  </data>
+  <data name="ServerSettingsInvalidUrl" xml:space="preserve">
+    <value>&apos;{0}&apos; n&apos;est pas une URL absolue sur laquelle le serveur web peut écouter</value>
+  </data>
+  <data name="ModbusMappings" xml:space="preserve">
+    <value>Correspondances Modbus</value>
+  </data>
+  <data name="PostalCode" xml:space="preserve">
+    <value>Code postal</value>
+  </data>
+  <data name="EnergyData" xml:space="preserve">
+    <value>Données d&apos;énergie</value>
+  </data>
+  <data name="CannotSaveServerSettings" xml:space="preserve">
+    <value>Impossible d&apos;enregistrer les paramètres du serveur</value>
+  </data>
+  <data name="GridOperatorId" xml:space="preserve">
+    <value>ID du gestionnaire de réseau</value>
+  </data>
+  <data name="CertificateFingerprint" xml:space="preserve">
+    <value>Empreinte du certificat</value>
+  </data>
+  <data name="IntervalSeconds" xml:space="preserve">
+    <value>Intervalle de contrôle (s)</value>
+  </data>
+  <data name="Server" xml:space="preserve">
+    <value>Serveur</value>
+  </data>
+  <data name="TrustedProxies" xml:space="preserve">
+    <value>Proxys de confiance (un par ligne)</value>
+  </data>
+  <data name="ServerSettingsInvalidIpAddress" xml:space="preserve">
+    <value>&apos;{0}&apos; n&apos;est pas une adresse IP sur laquelle le serveur Modbus peut écouter</value>
+  </data>
+  <data name="RequestTimeout" xml:space="preserve">
+    <value>Délai des requêtes (s)</value>
+  </data>
+  <data name="SwitchOnDelay" xml:space="preserve">
+    <value>Délai avant réactivation (s)</value>
+  </data>
+  <data name="PingCount" xml:space="preserve">
+    <value>Pings par contrôle</value>
+  </data>
+  <data name="BearerTokenLifetime" xml:space="preserve">
+    <value>Durée de vie du jeton Bearer (minutes)</value>
+  </data>
+  <data name="WebServerUrls" xml:space="preserve">
+    <value>URL du serveur web (une par ligne)</value>
+  </data>
+  <data name="ServerRestarting" xml:space="preserve">
+    <value>Le serveur s&apos;arrête. Il reviendra quand son hôte l&apos;aura redémarré ; tu devras alors te reconnecter.</value>
+  </data>
+  <data name="ServerSettingsInvalidRefreshRate" xml:space="preserve">
+    <value>Les intervalles d&apos;interrogation doivent être supérieurs à zéro</value>
+  </data>
+  <data name="PollingInterval" xml:space="preserve">
+    <value>Intervalle d&apos;interrogation</value>
+  </data>
+  <data name="ServerSettings" xml:space="preserve">
+    <value>Paramètres du serveur</value>
+  </data>
+  <data name="UnreachableWarning" xml:space="preserve">
+    <value>Alerte si injoignable (min)</value>
+  </data>
+  <data name="RestartServerQuestion" xml:space="preserve">
+    <value>Les paramètres ont été enregistrés. Ils ne prennent effet qu&apos;au redémarrage du serveur. Arrêter le serveur maintenant pour que son hôte (Docker, un service) le redémarre ? Si rien ne le redémarre, il reste arrêté.</value>
+  </data>
+  <data name="Ipv4Watchdog" xml:space="preserve">
+    <value>Surveillance IPv4</value>
+  </data>
+  <data name="Authentication" xml:space="preserve">
+    <value>Authentification</value>
+  </data>
+  <data name="SunSpecClients" xml:space="preserve">
+    <value>Clients SunSpec</value>
+  </data>
+  <data name="InvalidTimeSpanError" xml:space="preserve">
+    <value>{0} doit être une durée comme 0:05:00</value>
+  </data>
+  <data name="EnableCookieAuthentication" xml:space="preserve">
+    <value>Activer l&apos;authentification par cookie (débogage)</value>
+  </data>
+  <data name="VerifyDelay" xml:space="preserve">
+    <value>Délai avant vérification (s)</value>
+  </data>
+  <data name="SerialNumber" xml:space="preserve">
+    <value>Numéro de série</value>
+  </data>
+  <data name="EnableBasicAuthentication" xml:space="preserve">
+    <value>Activer l&apos;authentification Basic (débogage)</value>
+  </data>
+  <data name="PvSystemId" xml:space="preserve">
+    <value>ID de l&apos;installation PV</value>
+  </data>
+  <data name="PublicAddress" xml:space="preserve">
+    <value>Adresse IPv4 publique</value>
+  </data>
+  <data name="BearerToken" xml:space="preserve">
+    <value>Jeton Bearer</value>
+  </data>
+  <data name="ReferenceAddresses" xml:space="preserve">
+    <value>Adresses de référence</value>
+  </data>
+  <data name="MaximumCyclesPerHour" xml:space="preserve">
+    <value>Cycles max. par heure</value>
+  </data>
+  <data name="ModbusServerAddress" xml:space="preserve">
+    <value>Adresse du serveur Modbus</value>
+  </data>
+  <data name="MappingRefresh" xml:space="preserve">
+    <value>Actualisation de la liste des appareils (minutes)</value>
+  </data>
+  <data name="DwdStationId" xml:space="preserve">
+    <value>ID de la station DWD</value>
+  </data>
+  <data name="BusyLoadingServerSettings" xml:space="preserve">
+    <value>Chargement des paramètres du serveur</value>
+  </data>
+  <data name="AwattarSurcharge" xml:space="preserve">
+    <value>Supplément Awattar (ct/kWh)</value>
+  </data>
 </root>

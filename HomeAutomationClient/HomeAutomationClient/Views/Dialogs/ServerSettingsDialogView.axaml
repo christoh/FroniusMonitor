@@ -1,0 +1,350 @@
+<v:DialogView xmlns="https://github.com/avaloniaui"
+              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+              xmlns:p="clr-namespace:De.Hochstaetter.Fronius.Localization;assembly=Fronius"
+              xmlns:dialogs="clr-namespace:De.Hochstaetter.HomeAutomationClient.ViewModels.Dialogs"
+              xmlns:v="clr-namespace:De.Hochstaetter.HomeAutomationClient.Views.Dialogs"
+              xmlns:c="clr-namespace:De.Hochstaetter.HomeAutomationClient.Controls"
+              mc:Ignorable="d" d:DesignWidth="760" d:DesignHeight="640"
+              x:Class="De.Hochstaetter.HomeAutomationClient.Views.Dialogs.ServerSettingsDialogView"
+              x:DataType="dialogs:ServerSettingsDialogViewModel"
+              MinWidth="640" MaxWidth="960" FontSize="12">
+	<!-- A dense form like the device settings dialogs: 12 point type and the compact controls, included here and
+	     never in App.axaml. -->
+	<v:DialogView.Styles>
+		<StyleInclude Source="avares://HomeAutomationClient/Styles/CompactForms.axaml" />
+		<Style Selector="TextBlock.Caption">
+			<Setter Property="VerticalAlignment" Value="Center" />
+			<Setter Property="HorizontalAlignment" Value="Right" />
+			<Setter Property="Margin" Value="0,2,6,2" />
+		</Style>
+		<Style Selector="HeaderedContentControl.GroupBox">
+			<Setter Property="Margin" Value="0,0,0,6" />
+			<!-- These group boxes are in a dialog, so the caption has to cover the line in the dialog's colour. -->
+			<Setter Property="Background" Value="{DynamicResource DialogBackground}" />
+		</Style>
+		<Style Selector="TextBox">
+			<Setter Property="Margin" Value="0,2" />
+		</Style>
+		<Style Selector="TextBox.Short">
+			<Setter Property="Width" Value="120" />
+			<Setter Property="HorizontalAlignment" Value="Left" />
+		</Style>
+		<Style Selector="ComboBox">
+			<Setter Property="MinWidth" Value="160" />
+			<Setter Property="Margin" Value="0,2" />
+			<Setter Property="HorizontalAlignment" Value="Left" />
+		</Style>
+		<Style Selector="CheckBox.Wrap">
+			<Setter Property="Margin" Value="0,0,0,2" />
+		</Style>
+		<Style Selector="ListBox.Rows">
+			<Setter Property="MinHeight" Value="72" />
+			<Setter Property="MaxHeight" Value="160" />
+		</Style>
+	</v:DialogView.Styles>
+
+	<v:DialogView.Resources>
+		<!-- The one editor every connection in this dialog is shown through: the three connection lists and the
+		     connections the Toshiba, Solar.web and watchdog sections are. -->
+		<DataTemplate x:Key="WebConnectionEditor" x:DataType="dialogs:WebConnectionItemViewModel">
+			<Grid RowDefinitions="Auto,Auto,Auto,Auto" ColumnDefinitions="Auto,*">
+				<TextBlock Grid.Row="0" Grid.Column="0" Classes="Caption" Text="{x:Static p:Resources.Url}" />
+				<TextBox Grid.Row="0" Grid.Column="1" Text="{Binding BaseUrl, UpdateSourceTrigger=PropertyChanged, Mode=TwoWay}" />
+
+				<TextBlock Grid.Row="1" Grid.Column="0" Classes="Caption" Text="{x:Static p:Resources.Username}" />
+				<TextBox Grid.Row="1" Grid.Column="1" Text="{Binding UserName, UpdateSourceTrigger=PropertyChanged, Mode=TwoWay}" />
+
+				<TextBlock Grid.Row="2" Grid.Column="0" Classes="Caption" Text="{x:Static p:Resources.Password}" />
+				<c:PasswordBox Grid.Row="2" Grid.Column="1" Text="{Binding Password, UpdateSourceTrigger=PropertyChanged, Mode=TwoWay}" />
+
+				<TextBlock Grid.Row="3" Grid.Column="0" Classes="Caption" Text="{x:Static p:Resources.CertificateFingerprint}" />
+				<TextBox Grid.Row="3" Grid.Column="1" Text="{Binding CertificateFingerprint, UpdateSourceTrigger=PropertyChanged, Mode=TwoWay}" />
+			</Grid>
+		</DataTemplate>
+
+		<DataTemplate x:Key="ModbusMappingEditor" x:DataType="dialogs:ModbusMappingItemViewModel">
+			<Grid RowDefinitions="Auto,Auto,Auto" ColumnDefinitions="Auto,*">
+				<TextBlock Grid.Row="0" Grid.Column="0" Classes="Caption" Text="{x:Static p:Resources.SerialNumber}" />
+				<TextBox Grid.Row="0" Grid.Column="1" Text="{Binding SerialNumber, UpdateSourceTrigger=PropertyChanged, Mode=TwoWay}" />
+
+				<TextBlock Grid.Row="1" Grid.Column="0" Classes="Caption" Text="{x:Static p:Resources.ModbusAddress}" />
+				<TextBox Grid.Row="1" Grid.Column="1" Classes="Short" Text="{Binding ModbusAddressText, UpdateSourceTrigger=PropertyChanged, Mode=TwoWay}" />
+
+				<TextBlock Grid.Row="2" Grid.Column="0" Classes="Caption" Text="{x:Static p:Resources.Phase}" />
+				<TextBox Grid.Row="2" Grid.Column="1" Classes="Short" Text="{Binding PhaseText, UpdateSourceTrigger=PropertyChanged, Mode=TwoWay}" />
+			</Grid>
+		</DataTemplate>
+
+		<DataTemplate x:Key="SunSpecClientEditor" x:DataType="dialogs:SunSpecClientItemViewModel">
+			<Grid RowDefinitions="Auto,Auto,Auto" ColumnDefinitions="Auto,*">
+				<TextBlock Grid.Row="0" Grid.Column="0" Classes="Caption" Text="{x:Static p:Resources.HostnameOrIpv4Address}" />
+				<TextBox Grid.Row="0" Grid.Column="1" Text="{Binding HostName, UpdateSourceTrigger=PropertyChanged, Mode=TwoWay}" />
+
+				<TextBlock Grid.Row="1" Grid.Column="0" Classes="Caption" Text="{x:Static p:Resources.Port}" />
+				<TextBox Grid.Row="1" Grid.Column="1" Classes="Short" Text="{Binding PortText, UpdateSourceTrigger=PropertyChanged, Mode=TwoWay}" />
+
+				<TextBlock Grid.Row="2" Grid.Column="0" Classes="Caption" Text="{x:Static p:Resources.ModbusAddress}" />
+				<TextBox Grid.Row="2" Grid.Column="1" Classes="Short" Text="{Binding ModbusAddressText, UpdateSourceTrigger=PropertyChanged, Mode=TwoWay}" />
+			</Grid>
+		</DataTemplate>
+	</v:DialogView.Resources>
+
+	<Grid RowDefinitions="*,Auto">
+		<TabControl Grid.Row="0" x:Name="SettingsTabs" MinHeight="420" IsEnabled="{Binding IsLoaded}">
+
+			<TabItem Header="{x:Static p:Resources.Server}">
+				<ScrollViewer>
+					<StackPanel Margin="8">
+						<HeaderedContentControl Classes="GroupBox" Header="{x:Static p:Resources.Modbus}">
+							<Grid Margin="8" RowDefinitions="Auto,Auto" ColumnDefinitions="Auto,*">
+								<TextBlock Grid.Row="0" Grid.Column="0" Classes="Caption" Text="{x:Static p:Resources.ModbusServerAddress}" />
+								<TextBox Grid.Row="0" Grid.Column="1" Classes="Short" Text="{Binding ServerIpAddress, UpdateSourceTrigger=PropertyChanged, Mode=TwoWay}" />
+
+								<TextBlock Grid.Row="1" Grid.Column="0" Classes="Caption" Text="{x:Static p:Resources.ModbusServerPort}" />
+								<TextBox Grid.Row="1" Grid.Column="1" Classes="Short" Text="{Binding ServerPortText, UpdateSourceTrigger=PropertyChanged, Mode=TwoWay}" />
+							</Grid>
+						</HeaderedContentControl>
+
+						<HeaderedContentControl Classes="GroupBox" Header="{x:Static p:Resources.Server}">
+							<Grid Margin="8" RowDefinitions="Auto,Auto" ColumnDefinitions="Auto,*">
+								<TextBlock Grid.Row="0" Grid.Column="0" Classes="Caption" VerticalAlignment="Top" Text="{x:Static p:Resources.WebServerUrls}" />
+								<TextBox Grid.Row="0" Grid.Column="1" AcceptsReturn="True" Height="56" Text="{Binding WebServerUrlsText, UpdateSourceTrigger=PropertyChanged, Mode=TwoWay}" />
+
+								<TextBlock Grid.Row="1" Grid.Column="0" Classes="Caption" VerticalAlignment="Top" Text="{x:Static p:Resources.TrustedProxies}" />
+								<TextBox Grid.Row="1" Grid.Column="1" AcceptsReturn="True" Height="56" Text="{Binding TrustedProxiesText, UpdateSourceTrigger=PropertyChanged, Mode=TwoWay}" />
+							</Grid>
+						</HeaderedContentControl>
+
+						<HeaderedContentControl Classes="GroupBox" Header="{x:Static p:Resources.Authentication}">
+							<StackPanel Margin="8">
+								<CheckBox Classes="Wrap" Content="{x:Static p:Resources.EnableGuestAccount}" IsChecked="{Binding EnableGuestAccount}" />
+								<Grid RowDefinitions="Auto" ColumnDefinitions="Auto,*">
+									<TextBlock Grid.Column="0" Classes="Caption" Text="{x:Static p:Resources.BearerTokenLifetime}" />
+									<TextBox Grid.Column="1" Classes="Short" Text="{Binding BearerTokenLifetimeText, UpdateSourceTrigger=PropertyChanged, Mode=TwoWay}" />
+								</Grid>
+								<CheckBox Classes="Wrap" Content="{x:Static p:Resources.EnableBasicAuthentication}" IsChecked="{Binding EnableBasicAuthentication}" />
+								<CheckBox Classes="Wrap" Content="{x:Static p:Resources.EnableCookieAuthentication}" IsChecked="{Binding EnableCookieAuthentication}" />
+							</StackPanel>
+						</HeaderedContentControl>
+					</StackPanel>
+				</ScrollViewer>
+			</TabItem>
+
+			<TabItem Header="{x:Static p:Resources.Inverters}">
+				<ScrollViewer>
+					<StackPanel Margin="8">
+						<Grid ColumnDefinitions="*,Auto">
+							<ListBox Grid.Column="0" Classes="Rows" ItemsSource="{Binding Gen24Connections}" SelectedItem="{Binding SelectedGen24Connection, Mode=TwoWay}" />
+							<StackPanel Grid.Column="1" Margin="8,0,0,0" Spacing="4">
+								<Button Content="{x:Static p:Resources.Add}" Command="{Binding AddGen24ConnectionCommand}" />
+								<Button Content="{x:Static p:Resources.Delete}" Command="{Binding RemoveGen24ConnectionCommand}" />
+							</StackPanel>
+						</Grid>
+						<ContentControl Margin="0,8,0,0" Content="{Binding SelectedGen24Connection}" ContentTemplate="{StaticResource WebConnectionEditor}" />
+
+						<HeaderedContentControl Classes="GroupBox" Margin="0,8,0,0" Header="{x:Static p:Resources.PollingInterval}">
+							<Grid Margin="8" RowDefinitions="Auto,Auto,Auto" ColumnDefinitions="Auto,*">
+								<TextBlock Grid.Row="0" Grid.Column="0" Classes="Caption" Text="{x:Static p:Resources.PollingInterval}" />
+								<TextBox Grid.Row="0" Grid.Column="1" Classes="Short" Text="{Binding RefreshRateText, UpdateSourceTrigger=PropertyChanged, Mode=TwoWay}" />
+
+								<TextBlock Grid.Row="1" Grid.Column="0" Classes="Caption" Text="{x:Static p:Resources.ConfigPollingInterval}" />
+								<TextBox Grid.Row="1" Grid.Column="1" Classes="Short" Text="{Binding ConfigRefreshRateText, UpdateSourceTrigger=PropertyChanged, Mode=TwoWay}" />
+
+								<TextBlock Grid.Row="2" Grid.Column="0" Classes="Caption" Text="{x:Static p:Resources.LogDirectory}" />
+								<TextBox Grid.Row="2" Grid.Column="1" Text="{Binding LogDirectory, UpdateSourceTrigger=PropertyChanged, Mode=TwoWay}" />
+							</Grid>
+						</HeaderedContentControl>
+					</StackPanel>
+				</ScrollViewer>
+			</TabItem>
+
+			<TabItem Header="{x:Static p:Resources.FritzBoxHeader}">
+				<ScrollViewer>
+					<StackPanel Margin="8">
+						<Grid ColumnDefinitions="*,Auto">
+							<ListBox Grid.Column="0" Classes="Rows" ItemsSource="{Binding FritzBoxConnections}" SelectedItem="{Binding SelectedFritzBoxConnection, Mode=TwoWay}" />
+							<StackPanel Grid.Column="1" Margin="8,0,0,0" Spacing="4">
+								<Button Content="{x:Static p:Resources.Add}" Command="{Binding AddFritzBoxConnectionCommand}" />
+								<Button Content="{x:Static p:Resources.Delete}" Command="{Binding RemoveFritzBoxConnectionCommand}" />
+							</StackPanel>
+						</Grid>
+						<ContentControl Margin="0,8,0,0" Content="{Binding SelectedFritzBoxConnection}" ContentTemplate="{StaticResource WebConnectionEditor}" />
+					</StackPanel>
+				</ScrollViewer>
+			</TabItem>
+
+			<TabItem Header="{x:Static p:Resources.WattPilotHeader}">
+				<ScrollViewer>
+					<StackPanel Margin="8">
+						<Grid ColumnDefinitions="*,Auto">
+							<ListBox Grid.Column="0" Classes="Rows" ItemsSource="{Binding WattPilotConnections}" SelectedItem="{Binding SelectedWattPilotConnection, Mode=TwoWay}" />
+							<StackPanel Grid.Column="1" Margin="8,0,0,0" Spacing="4">
+								<Button Content="{x:Static p:Resources.Add}" Command="{Binding AddWattPilotConnectionCommand}" />
+								<Button Content="{x:Static p:Resources.Delete}" Command="{Binding RemoveWattPilotConnectionCommand}" />
+							</StackPanel>
+						</Grid>
+						<ContentControl Margin="0,8,0,0" Content="{Binding SelectedWattPilotConnection}" ContentTemplate="{StaticResource WebConnectionEditor}" />
+					</StackPanel>
+				</ScrollViewer>
+			</TabItem>
+
+			<TabItem Header="{x:Static p:Resources.Modbus}">
+				<ScrollViewer>
+					<StackPanel Margin="8">
+						<HeaderedContentControl Classes="GroupBox" Header="{x:Static p:Resources.ModbusMappings}">
+							<StackPanel Margin="8">
+								<Grid ColumnDefinitions="*,Auto">
+									<ListBox Grid.Column="0" Classes="Rows" ItemsSource="{Binding ModbusMappings}" SelectedItem="{Binding SelectedModbusMapping, Mode=TwoWay}" />
+									<StackPanel Grid.Column="1" Margin="8,0,0,0" Spacing="4">
+										<Button Content="{x:Static p:Resources.Add}" Command="{Binding AddModbusMappingCommand}" />
+										<Button Content="{x:Static p:Resources.Delete}" Command="{Binding RemoveModbusMappingCommand}" />
+									</StackPanel>
+								</Grid>
+								<ContentControl Margin="0,8,0,0" Content="{Binding SelectedModbusMapping}" ContentTemplate="{StaticResource ModbusMappingEditor}" />
+							</StackPanel>
+						</HeaderedContentControl>
+
+						<HeaderedContentControl Classes="GroupBox" Header="{x:Static p:Resources.SunSpecClients}">
+							<StackPanel Margin="8">
+								<Grid ColumnDefinitions="*,Auto">
+									<ListBox Grid.Column="0" Classes="Rows" ItemsSource="{Binding SunSpecClients}" SelectedItem="{Binding SelectedSunSpecClient, Mode=TwoWay}" />
+									<StackPanel Grid.Column="1" Margin="8,0,0,0" Spacing="4">
+										<Button Content="{x:Static p:Resources.Add}" Command="{Binding AddSunSpecClientCommand}" />
+										<Button Content="{x:Static p:Resources.Delete}" Command="{Binding RemoveSunSpecClientCommand}" />
+									</StackPanel>
+								</Grid>
+								<ContentControl Margin="0,8,0,0" Content="{Binding SelectedSunSpecClient}" ContentTemplate="{StaticResource SunSpecClientEditor}" />
+							</StackPanel>
+						</HeaderedContentControl>
+					</StackPanel>
+				</ScrollViewer>
+			</TabItem>
+
+			<TabItem Header="{x:Static p:Resources.ToshibaAcHeader}">
+				<ScrollViewer>
+					<StackPanel Margin="8">
+						<CheckBox Classes="Wrap" Content="{x:Static p:Resources.Enabled}" IsChecked="{Binding HasToshibaHvac}" />
+						<StackPanel IsEnabled="{Binding HasToshibaHvac}">
+							<ContentControl Content="{Binding ToshibaConnection}" ContentTemplate="{StaticResource WebConnectionEditor}" />
+							<Grid RowDefinitions="Auto" ColumnDefinitions="Auto,*">
+								<TextBlock Grid.Column="0" Classes="Caption" Text="{x:Static p:Resources.MappingRefresh}" />
+								<TextBox Grid.Column="1" Classes="Short" Text="{Binding ToshibaMappingRefreshText, UpdateSourceTrigger=PropertyChanged, Mode=TwoWay}" />
+							</Grid>
+						</StackPanel>
+					</StackPanel>
+				</ScrollViewer>
+			</TabItem>
+
+			<TabItem Header="{x:Static p:Resources.EnergyData}">
+				<ScrollViewer>
+					<StackPanel Margin="8">
+						<CheckBox Classes="Wrap" Content="{x:Static p:Resources.Enabled}" IsChecked="{Binding HasEnergyData}" />
+						<Grid IsEnabled="{Binding HasEnergyData}" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto" ColumnDefinitions="Auto,*">
+							<TextBlock Grid.Row="0" Grid.Column="0" Classes="Caption" Text="{x:Static p:Resources.BearerToken}" />
+							<c:PasswordBox Grid.Row="0" Grid.Column="1" Text="{Binding EnergyBearer, UpdateSourceTrigger=PropertyChanged, Mode=TwoWay}" />
+
+							<TextBlock Grid.Row="1" Grid.Column="0" Classes="Caption" Text="{x:Static p:Resources.PostalCode}" />
+							<TextBox Grid.Row="1" Grid.Column="1" Classes="Short" Text="{Binding EnergyPostalCode, UpdateSourceTrigger=PropertyChanged, Mode=TwoWay}" />
+
+							<TextBlock Grid.Row="2" Grid.Column="0" Classes="Caption" Text="{x:Static p:Resources.GridOperatorId}" />
+							<TextBox Grid.Row="2" Grid.Column="1" Text="{Binding EnergyGridOperatorId, UpdateSourceTrigger=PropertyChanged, Mode=TwoWay}" />
+
+							<TextBlock Grid.Row="3" Grid.Column="0" Classes="Caption" Text="{x:Static p:Resources.AwattarSurcharge}" />
+							<TextBox Grid.Row="3" Grid.Column="1" Classes="Short" Text="{Binding EnergySurchargeText, UpdateSourceTrigger=PropertyChanged, Mode=TwoWay}" />
+
+							<TextBlock Grid.Row="4" Grid.Column="0" Classes="Caption" Text="{x:Static p:Resources.VatRate}" />
+							<TextBox Grid.Row="4" Grid.Column="1" Classes="Short" Text="{Binding EnergyVatText, UpdateSourceTrigger=PropertyChanged, Mode=TwoWay}" />
+
+							<TextBlock Grid.Row="5" Grid.Column="0" Classes="Caption" Text="{x:Static p:Resources.PriceRegion}" />
+							<ComboBox Grid.Row="5" Grid.Column="1" ItemsSource="{Binding PriceRegions}" SelectedItem="{Binding SelectedPriceRegion, Mode=TwoWay}"
+							          DisplayMemberBinding="{Binding DisplayName}" />
+
+							<TextBlock Grid.Row="6" Grid.Column="0" Classes="Caption" Text="{x:Static p:Resources.DwdStationId}" />
+							<TextBox Grid.Row="6" Grid.Column="1" Classes="Short" Text="{Binding EnergyDwdStationId, UpdateSourceTrigger=PropertyChanged, Mode=TwoWay}" />
+
+							<TextBlock Grid.Row="7" Grid.Column="0" Classes="Caption" Text="{x:Static p:Resources.TimeZone}" />
+							<TextBox Grid.Row="7" Grid.Column="1" Text="{Binding EnergyTimeZoneId, UpdateSourceTrigger=PropertyChanged, Mode=TwoWay}" />
+						</Grid>
+					</StackPanel>
+				</ScrollViewer>
+			</TabItem>
+
+			<TabItem Header="{x:Static p:Resources.SolarWeb}">
+				<ScrollViewer>
+					<StackPanel Margin="8">
+						<CheckBox Classes="Wrap" Content="{x:Static p:Resources.Enabled}" IsChecked="{Binding HasSolarWeb}" />
+						<StackPanel IsEnabled="{Binding HasSolarWeb}">
+							<ContentControl Content="{Binding SolarWebConnection}" ContentTemplate="{StaticResource WebConnectionEditor}" />
+							<Grid RowDefinitions="Auto,Auto,Auto" ColumnDefinitions="Auto,*">
+								<TextBlock Grid.Row="0" Grid.Column="0" Classes="Caption" Text="{x:Static p:Resources.PvSystemId}" />
+								<TextBox Grid.Row="0" Grid.Column="1" Text="{Binding SolarWebPvSystemId, UpdateSourceTrigger=PropertyChanged, Mode=TwoWay}" />
+
+								<TextBlock Grid.Row="1" Grid.Column="0" Classes="Caption" Text="{x:Static p:Resources.RefreshMinutes}" />
+								<TextBox Grid.Row="1" Grid.Column="1" Classes="Short" Text="{Binding SolarWebRefreshText, UpdateSourceTrigger=PropertyChanged, Mode=TwoWay}" />
+
+								<TextBlock Grid.Row="2" Grid.Column="0" Classes="Caption" Text="{x:Static p:Resources.TimeZone}" />
+								<TextBox Grid.Row="2" Grid.Column="1" Text="{Binding SolarWebTimeZoneId, UpdateSourceTrigger=PropertyChanged, Mode=TwoWay}" />
+							</Grid>
+						</StackPanel>
+					</StackPanel>
+				</ScrollViewer>
+			</TabItem>
+
+			<TabItem Header="{x:Static p:Resources.Ipv4Watchdog}">
+				<ScrollViewer>
+					<StackPanel Margin="8">
+						<CheckBox Classes="Wrap" Content="{x:Static p:Resources.Enabled}" IsChecked="{Binding HasIpv4Watchdog}" />
+						<StackPanel IsEnabled="{Binding HasIpv4Watchdog}">
+							<ContentControl Content="{Binding WatchdogConnection}" ContentTemplate="{StaticResource WebConnectionEditor}" />
+							<Grid RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto" ColumnDefinitions="Auto,*">
+								<TextBlock Grid.Row="0" Grid.Column="0" Classes="Caption" Text="{x:Static p:Resources.PublicAddress}" />
+								<TextBox Grid.Row="0" Grid.Column="1" Classes="Short" Text="{Binding WatchdogPublicAddress, UpdateSourceTrigger=PropertyChanged, Mode=TwoWay}" />
+
+								<TextBlock Grid.Row="1" Grid.Column="0" Classes="Caption" Text="{x:Static p:Resources.ReferenceAddresses}" />
+								<TextBox Grid.Row="1" Grid.Column="1" Text="{Binding WatchdogReferenceAddresses, UpdateSourceTrigger=PropertyChanged, Mode=TwoWay}" />
+
+								<TextBlock Grid.Row="2" Grid.Column="0" Classes="Caption" Text="{x:Static p:Resources.IntervalSeconds}" />
+								<TextBox Grid.Row="2" Grid.Column="1" Classes="Short" Text="{Binding WatchdogIntervalText, UpdateSourceTrigger=PropertyChanged, Mode=TwoWay}" />
+
+								<TextBlock Grid.Row="3" Grid.Column="0" Classes="Caption" Text="{x:Static p:Resources.PingCount}" />
+								<TextBox Grid.Row="3" Grid.Column="1" Classes="Short" Text="{Binding WatchdogPingCountText, UpdateSourceTrigger=PropertyChanged, Mode=TwoWay}" />
+
+								<TextBlock Grid.Row="4" Grid.Column="0" Classes="Caption" Text="{x:Static p:Resources.PingTimeout}" />
+								<TextBox Grid.Row="4" Grid.Column="1" Classes="Short" Text="{Binding WatchdogPingTimeoutText, UpdateSourceTrigger=PropertyChanged, Mode=TwoWay}" />
+
+								<TextBlock Grid.Row="5" Grid.Column="0" Classes="Caption" Text="{x:Static p:Resources.SwitchOnDelay}" />
+								<TextBox Grid.Row="5" Grid.Column="1" Classes="Short" Text="{Binding WatchdogSwitchOnDelayText, UpdateSourceTrigger=PropertyChanged, Mode=TwoWay}" />
+
+								<TextBlock Grid.Row="6" Grid.Column="0" Classes="Caption" Text="{x:Static p:Resources.VerifyDelay}" />
+								<TextBox Grid.Row="6" Grid.Column="1" Classes="Short" Text="{Binding WatchdogVerifyDelayText, UpdateSourceTrigger=PropertyChanged, Mode=TwoWay}" />
+
+								<TextBlock Grid.Row="7" Grid.Column="0" Classes="Caption" Text="{x:Static p:Resources.MaximumCyclesPerHour}" />
+								<TextBox Grid.Row="7" Grid.Column="1" Classes="Short" Text="{Binding WatchdogMaximumCyclesText, UpdateSourceTrigger=PropertyChanged, Mode=TwoWay}" />
+
+								<TextBlock Grid.Row="8" Grid.Column="0" Classes="Caption" Text="{x:Static p:Resources.UnreachableWarning}" />
+								<TextBox Grid.Row="8" Grid.Column="1" Classes="Short" Text="{Binding WatchdogUnreachableWarningText, UpdateSourceTrigger=PropertyChanged, Mode=TwoWay}" />
+
+								<TextBlock Grid.Row="9" Grid.Column="0" Classes="Caption" Text="{x:Static p:Resources.RequestTimeout}" />
+								<TextBox Grid.Row="9" Grid.Column="1" Classes="Short" Text="{Binding WatchdogRequestTimeoutText, UpdateSourceTrigger=PropertyChanged, Mode=TwoWay}" />
+							</Grid>
+						</StackPanel>
+					</StackPanel>
+				</ScrollViewer>
+			</TabItem>
+		</TabControl>
+
+		<!-- One Apply for the whole dialog: this is one file and one write on the server. -->
+		<Border Grid.Row="1" Padding="{Binding #SettingsTabs.Padding}">
+			<StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8" Margin="8">
+				<Button MinWidth="70" HorizontalContentAlignment="Center" Content="{x:Static p:Resources.Undo}"
+				        Command="{Binding UndoCommand}" IsEnabled="{Binding IsLoaded}" />
+				<Button MinWidth="70" HorizontalContentAlignment="Center" Content="{x:Static p:Resources.Apply}"
+				        Command="{Binding ApplyCommand}" IsEnabled="{Binding IsLoaded}" />
+				<Button MinWidth="70" HorizontalContentAlignment="Center" Content="{x:Static p:Resources.Cancel}"
+				        Command="{Binding CloseDialogCommand}" IsCancel="True" />
+			</StackPanel>
+		</Border>
+	</Grid>
+</v:DialogView>

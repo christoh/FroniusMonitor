@@ -1890,4 +1890,154 @@
   <data name="OpenApiDocument" xml:space="preserve">
     <value>OpenAPI-Dokument</value>
   </data>
+  <data name="ModbusServerPort" xml:space="preserve">
+    <value>Port des Modbus-Servers</value>
+  </data>
+  <data name="PingTimeout" xml:space="preserve">
+    <value>Ping-Zeitlimit (ms)</value>
+  </data>
+  <data name="PriceRegion" xml:space="preserve">
+    <value>Preiszone</value>
+  </data>
+  <data name="ModbusAddress" xml:space="preserve">
+    <value>Modbus-Adresse</value>
+  </data>
+  <data name="RefreshMinutes" xml:space="preserve">
+    <value>Aktualisierung (Minuten)</value>
+  </data>
+  <data name="Enabled" xml:space="preserve">
+    <value>Aktiviert</value>
+  </data>
+  <data name="ConfigPollingInterval" xml:space="preserve">
+    <value>Abfrageintervall der Konfiguration</value>
+  </data>
+  <data name="EnableGuestAccount" xml:space="preserve">
+    <value>Eingebautes Gastkonto aktivieren</value>
+  </data>
+  <data name="LogDirectory" xml:space="preserve">
+    <value>Log-Verzeichnis</value>
+  </data>
+  <data name="RestartServer" xml:space="preserve">
+    <value>Server neu starten</value>
+  </data>
+  <data name="ServerSettingsInvalidPhase" xml:space="preserve">
+    <value>Die Zuordnung für {0} nennt Phase {1}; eine Phase ist 1, 2 oder 3</value>
+  </data>
+  <data name="ServerSettingsInvalidUrl" xml:space="preserve">
+    <value>&apos;{0}&apos; ist keine absolute URL, auf der der Webserver lauschen kann</value>
+  </data>
+  <data name="ModbusMappings" xml:space="preserve">
+    <value>Modbus-Zuordnungen</value>
+  </data>
+  <data name="PostalCode" xml:space="preserve">
+    <value>Postleitzahl</value>
+  </data>
+  <data name="EnergyData" xml:space="preserve">
+    <value>Energiedaten</value>
+  </data>
+  <data name="CannotSaveServerSettings" xml:space="preserve">
+    <value>Die Server-Einstellungen können nicht gespeichert werden</value>
+  </data>
+  <data name="GridOperatorId" xml:space="preserve">
+    <value>ID des Netzbetreibers</value>
+  </data>
+  <data name="CertificateFingerprint" xml:space="preserve">
+    <value>Fingerabdruck des Zertifikats</value>
+  </data>
+  <data name="IntervalSeconds" xml:space="preserve">
+    <value>Prüfintervall (s)</value>
+  </data>
+  <data name="InvalidTimeSpanError" xml:space="preserve">
+    <value>{0} muss eine Zeitspanne wie 0:05:00 sein</value>
+  </data>
+  <data name="TrustedProxies" xml:space="preserve">
+    <value>Vertrauenswürdige Proxys (einer pro Zeile)</value>
+  </data>
+  <data name="ServerSettingsInvalidIpAddress" xml:space="preserve">
+    <value>&apos;{0}&apos; ist keine IP-Adresse, auf der der Modbus-Server lauschen kann</value>
+  </data>
+  <data name="RequestTimeout" xml:space="preserve">
+    <value>Zeitlimit der Anfragen (s)</value>
+  </data>
+  <data name="SwitchOnDelay" xml:space="preserve">
+    <value>Wartezeit bis zum Wiedereinschalten (s)</value>
+  </data>
+  <data name="PingCount" xml:space="preserve">
+    <value>Pings pro Prüfung</value>
+  </data>
+  <data name="BearerTokenLifetime" xml:space="preserve">
+    <value>Gültigkeit des Bearer-Tokens (Minuten)</value>
+  </data>
+  <data name="WebServerUrls" xml:space="preserve">
+    <value>URLs des Webservers (eine pro Zeile)</value>
+  </data>
+  <data name="ServerRestarting" xml:space="preserve">
+    <value>Der Server wird beendet. Er ist wieder da, sobald ihn seine Umgebung neu gestartet hat; dann musst Du Dich neu anmelden.</value>
+  </data>
+  <data name="ServerSettingsInvalidRefreshRate" xml:space="preserve">
+    <value>Die Abfrageintervalle müssen größer als null sein</value>
+  </data>
+  <data name="PollingInterval" xml:space="preserve">
+    <value>Abfrageintervall</value>
+  </data>
+  <data name="ServerSettings" xml:space="preserve">
+    <value>Server-Einstellungen</value>
+  </data>
+  <data name="UnreachableWarning" xml:space="preserve">
+    <value>Warnung bei Nichterreichbarkeit (min)</value>
+  </data>
+  <data name="RestartServerQuestion" xml:space="preserve">
+    <value>Die Einstellungen wurden gespeichert. Sie wirken erst, wenn der Server neu startet. Soll der Server jetzt beendet werden, damit ihn seine Umgebung (Docker, ein Dienst) neu startet? Startet ihn nichts neu, bleibt er beendet.</value>
+  </data>
+  <data name="Ipv4Watchdog" xml:space="preserve">
+    <value>IPv4-Wächter</value>
+  </data>
+  <data name="Authentication" xml:space="preserve">
+    <value>Anmeldung</value>
+  </data>
+  <data name="SunSpecClients" xml:space="preserve">
+    <value>SunSpec-Clients</value>
+  </data>
+  <data name="EnableCookieAuthentication" xml:space="preserve">
+    <value>Cookie-Anmeldung aktivieren (Fehlersuche)</value>
+  </data>
+  <data name="VerifyDelay" xml:space="preserve">
+    <value>Wartezeit bis zur Prüfung (s)</value>
+  </data>
+  <data name="SerialNumber" xml:space="preserve">
+    <value>Seriennummer</value>
+  </data>
+  <data name="EnableBasicAuthentication" xml:space="preserve">
+    <value>Basic-Anmeldung aktivieren (Fehlersuche)</value>
+  </data>
+  <data name="PvSystemId" xml:space="preserve">
+    <value>ID der PV-Anlage</value>
+  </data>
+  <data name="PublicAddress" xml:space="preserve">
+    <value>Öffentliche IPv4-Adresse</value>
+  </data>
+  <data name="BearerToken" xml:space="preserve">
+    <value>Bearer-Token</value>
+  </data>
+  <data name="ReferenceAddresses" xml:space="preserve">
+    <value>Referenzadressen</value>
+  </data>
+  <data name="MaximumCyclesPerHour" xml:space="preserve">
+    <value>Max. Zyklen pro Stunde</value>
+  </data>
+  <data name="ModbusServerAddress" xml:space="preserve">
+    <value>Adresse des Modbus-Servers</value>
+  </data>
+  <data name="MappingRefresh" xml:space="preserve">
+    <value>Geräteliste aktualisieren (Minuten)</value>
+  </data>
+  <data name="DwdStationId" xml:space="preserve">
+    <value>ID der DWD-Station</value>
+  </data>
+  <data name="BusyLoadingServerSettings" xml:space="preserve">
+    <value>Lade Server-Einstellungen</value>
+  </data>
+  <data name="AwattarSurcharge" xml:space="preserve">
+    <value>Awattar-Aufschlag (ct/kWh)</value>
+  </data>
 </root>

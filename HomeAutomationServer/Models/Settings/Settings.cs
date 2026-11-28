@@ -92,7 +92,9 @@ public class Settings
         lock (settingLock)
         {
             fileName ??= SettingsFileName;
-            UpdateChecksum([.. FritzBoxConnections, ToshibaHvac, SolarWeb, Ipv4Watchdog]);
+            // Every connection, Gen24 and WattPilot included: the settings dialog writes their passwords too, and
+            // a checksum that was not updated would read as a password nobody set.
+            UpdateChecksum([.. FritzBoxConnections, .. WattPilotConnections, .. Gen24Connections, ToshibaHvac, SolarWeb, Ipv4Watchdog]);
             var serializer = new XmlSerializer(typeof(Settings));
             using var stream = new FileStream(fileName, FileMode.Create, FileAccess.Write, FileShare.None);
 

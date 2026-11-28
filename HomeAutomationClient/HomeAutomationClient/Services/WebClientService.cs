@@ -214,6 +214,26 @@ public sealed class WebClientService : IWebClientService
 
     #endregion
 
+    #region ServerSettings
+
+    public Task<ApiResult<ServerSettings>> GetServerSettings(CancellationToken token = default)
+    {
+        return GetResult<ServerSettings>("Settings", token);
+    }
+
+    public Task<ApiResult<bool>> SetServerSettings(ServerSettings settings, CancellationToken token = default)
+    {
+        return PutResult<bool, ServerSettings>("Settings", settings, token);
+    }
+
+    public Task<ApiResult<bool>> RestartServer(CancellationToken token = default)
+    {
+        // No body: there is nothing to say beyond the address itself.
+        return SendResult<bool>(t => httpClient.PostAsync("Settings/restart", null, t), token);
+    }
+
+    #endregion
+
     #region Devices
 
     public Task<ApiResult<IDictionary<string, DeviceInfo>>> ListDevices(CancellationToken token = default)

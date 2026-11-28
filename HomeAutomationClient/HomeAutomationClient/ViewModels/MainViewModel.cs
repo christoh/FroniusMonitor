@@ -123,7 +123,7 @@ public sealed partial class MainViewModel : ViewModelBase, IPowerDisplayOptions
     /// when <see cref="User"/> is set - which is before the devices are known - and so again once
     /// <see cref="Initialize"/> has started the <see cref="UpdateService"/>.
     /// </remarks>
-    public IReadOnlyList<object> SettingsItems => [.. UpdateService.DevicesWithSettings, UserManagementEntry.Instance];
+    public IReadOnlyList<object> SettingsItems => [.. UpdateService.DevicesWithSettings, ServerSettingsEntry.Instance, UserManagementEntry.Instance];
 
     /// <summary>
     /// The application resource the gauges of the detail views read <see cref="ColorAllTicks"/> from; see
@@ -305,6 +305,12 @@ public sealed partial class MainViewModel : ViewModelBase, IPowerDisplayOptions
         if (parameter is UserManagementEntry)
         {
             await new UserManagementViewModel(new DialogParameters { Title = Loc.UserManagement }).ShowDialogAsync().ConfigureAwait(false);
+            return;
+        }
+
+        if (parameter is ServerSettingsEntry)
+        {
+            await new ServerSettingsDialogViewModel(new DialogParameters { Title = Loc.ServerSettings }).ShowDialogAsync().ConfigureAwait(false);
             return;
         }
 

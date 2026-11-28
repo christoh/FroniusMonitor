@@ -1,4 +1,6 @@
 using De.Hochstaetter.Fronius.Models.Settings;
+using De.Hochstaetter.HomeAutomationClient.Contracts;
+using De.Hochstaetter.HomeAutomationClient.Models.Dialogs;
 using De.Hochstaetter.HomeAutomationServer.Models.Authorization;
 using Microsoft.Extensions.Options;
 
@@ -112,4 +114,36 @@ internal static class TestUsers
 internal sealed class TestSettings : SettingsBase
 {
     public override Task Save() => Task.CompletedTask;
+}
+
+/// <summary>
+/// A dialog presenter that presents nothing, for the tests of a dialog view model: <c>DialogBase</c> resolves one
+/// when it is built, and a test that only fills in the dialog's fields never shows it anywhere.
+/// </summary>
+internal sealed class FakeDialogPresenter : IDialogPresenter
+{
+    public bool ShowsDialogsInMainView => true;
+
+    public IDialogPresentation Create(IDialogBase viewModel, DialogParameters parameters) => new Presentation();
+
+    public void CloseAll()
+    {
+    }
+
+    private sealed class Presentation : IDialogPresentation
+    {
+        public string? BusyText { get; set; }
+
+        public void SetBody(Avalonia.Controls.Control body)
+        {
+        }
+
+        public void Open()
+        {
+        }
+
+        public void Close()
+        {
+        }
+    }
 }

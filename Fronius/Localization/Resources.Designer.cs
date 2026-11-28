@@ -5693,5 +5693,482 @@ namespace De.Hochstaetter.Fronius.Localization {
             }
         }
 
+        /// <summary>
+        ///   Looks up a localized string similar to Server settings.
+        /// </summary>
+        public static string ServerSettings {
+            get {
+                return ResourceManager.GetString("ServerSettings", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Loading server settings.
+        /// </summary>
+        public static string BusyLoadingServerSettings {
+            get {
+                return ResourceManager.GetString("BusyLoadingServerSettings", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to The server settings cannot be saved.
+        /// </summary>
+        public static string CannotSaveServerSettings {
+            get {
+                return ResourceManager.GetString("CannotSaveServerSettings", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to The settings were saved. They only take effect when the server starts again. Stop the server now so that its host (Docker, a service) restarts it? Where nothing restarts it, it stays stopped..
+        /// </summary>
+        public static string RestartServerQuestion {
+            get {
+                return ResourceManager.GetString("RestartServerQuestion", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Restart server.
+        /// </summary>
+        public static string RestartServer {
+            get {
+                return ResourceManager.GetString("RestartServer", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to The server is stopping. It will be back when its host has restarted it; you will have to log in again then..
+        /// </summary>
+        public static string ServerRestarting {
+            get {
+                return ResourceManager.GetString("ServerRestarting", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Server.
+        /// </summary>
+        public static string Server {
+            get {
+                return ResourceManager.GetString("Server", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Modbus server address.
+        /// </summary>
+        public static string ModbusServerAddress {
+            get {
+                return ResourceManager.GetString("ModbusServerAddress", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Modbus server port.
+        /// </summary>
+        public static string ModbusServerPort {
+            get {
+                return ResourceManager.GetString("ModbusServerPort", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Web server URLs (one per line).
+        /// </summary>
+        public static string WebServerUrls {
+            get {
+                return ResourceManager.GetString("WebServerUrls", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Trusted proxies (one per line).
+        /// </summary>
+        public static string TrustedProxies {
+            get {
+                return ResourceManager.GetString("TrustedProxies", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Enable the built-in guest account.
+        /// </summary>
+        public static string EnableGuestAccount {
+            get {
+                return ResourceManager.GetString("EnableGuestAccount", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Authentication.
+        /// </summary>
+        public static string Authentication {
+            get {
+                return ResourceManager.GetString("Authentication", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Bearer token.
+        /// </summary>
+        public static string BearerToken {
+            get {
+                return ResourceManager.GetString("BearerToken", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Bearer token lifetime (minutes).
+        /// </summary>
+        public static string BearerTokenLifetime {
+            get {
+                return ResourceManager.GetString("BearerTokenLifetime", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Enable Basic authentication (debugging).
+        /// </summary>
+        public static string EnableBasicAuthentication {
+            get {
+                return ResourceManager.GetString("EnableBasicAuthentication", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Enable cookie authentication (debugging).
+        /// </summary>
+        public static string EnableCookieAuthentication {
+            get {
+                return ResourceManager.GetString("EnableCookieAuthentication", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Polling interval.
+        /// </summary>
+        public static string PollingInterval {
+            get {
+                return ResourceManager.GetString("PollingInterval", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Configuration polling interval.
+        /// </summary>
+        public static string ConfigPollingInterval {
+            get {
+                return ResourceManager.GetString("ConfigPollingInterval", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Log directory.
+        /// </summary>
+        public static string LogDirectory {
+            get {
+                return ResourceManager.GetString("LogDirectory", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Certificate fingerprint.
+        /// </summary>
+        public static string CertificateFingerprint {
+            get {
+                return ResourceManager.GetString("CertificateFingerprint", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Serial number.
+        /// </summary>
+        public static string SerialNumber {
+            get {
+                return ResourceManager.GetString("SerialNumber", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Phase.
+        /// </summary>
+        public static string Phase {
+            get {
+                return ResourceManager.GetString("Phase", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Modbus address.
+        /// </summary>
+        public static string ModbusAddress {
+            get {
+                return ResourceManager.GetString("ModbusAddress", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Port.
+        /// </summary>
+        public static string Port {
+            get {
+                return ResourceManager.GetString("Port", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to SunSpec clients.
+        /// </summary>
+        public static string SunSpecClients {
+            get {
+                return ResourceManager.GetString("SunSpecClients", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Modbus mappings.
+        /// </summary>
+        public static string ModbusMappings {
+            get {
+                return ResourceManager.GetString("ModbusMappings", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Enabled.
+        /// </summary>
+        public static string Enabled {
+            get {
+                return ResourceManager.GetString("Enabled", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Device list refresh (minutes).
+        /// </summary>
+        public static string MappingRefresh {
+            get {
+                return ResourceManager.GetString("MappingRefresh", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to PV system ID.
+        /// </summary>
+        public static string PvSystemId {
+            get {
+                return ResourceManager.GetString("PvSystemId", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Refresh (minutes).
+        /// </summary>
+        public static string RefreshMinutes {
+            get {
+                return ResourceManager.GetString("RefreshMinutes", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Postal code.
+        /// </summary>
+        public static string PostalCode {
+            get {
+                return ResourceManager.GetString("PostalCode", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Grid operator ID.
+        /// </summary>
+        public static string GridOperatorId {
+            get {
+                return ResourceManager.GetString("GridOperatorId", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Awattar surcharge (ct/kWh).
+        /// </summary>
+        public static string AwattarSurcharge {
+            get {
+                return ResourceManager.GetString("AwattarSurcharge", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Price region.
+        /// </summary>
+        public static string PriceRegion {
+            get {
+                return ResourceManager.GetString("PriceRegion", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to DWD station ID.
+        /// </summary>
+        public static string DwdStationId {
+            get {
+                return ResourceManager.GetString("DwdStationId", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Energy data.
+        /// </summary>
+        public static string EnergyData {
+            get {
+                return ResourceManager.GetString("EnergyData", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to IPv4 watchdog.
+        /// </summary>
+        public static string Ipv4Watchdog {
+            get {
+                return ResourceManager.GetString("Ipv4Watchdog", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Public IPv4 address.
+        /// </summary>
+        public static string PublicAddress {
+            get {
+                return ResourceManager.GetString("PublicAddress", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Reference addresses.
+        /// </summary>
+        public static string ReferenceAddresses {
+            get {
+                return ResourceManager.GetString("ReferenceAddresses", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Check interval (s).
+        /// </summary>
+        public static string IntervalSeconds {
+            get {
+                return ResourceManager.GetString("IntervalSeconds", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Pings per check.
+        /// </summary>
+        public static string PingCount {
+            get {
+                return ResourceManager.GetString("PingCount", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Ping timeout (ms).
+        /// </summary>
+        public static string PingTimeout {
+            get {
+                return ResourceManager.GetString("PingTimeout", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Switch-on delay (s).
+        /// </summary>
+        public static string SwitchOnDelay {
+            get {
+                return ResourceManager.GetString("SwitchOnDelay", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Verify delay (s).
+        /// </summary>
+        public static string VerifyDelay {
+            get {
+                return ResourceManager.GetString("VerifyDelay", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Max. cycles per hour.
+        /// </summary>
+        public static string MaximumCyclesPerHour {
+            get {
+                return ResourceManager.GetString("MaximumCyclesPerHour", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Unreachable warning (min).
+        /// </summary>
+        public static string UnreachableWarning {
+            get {
+                return ResourceManager.GetString("UnreachableWarning", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Request timeout (s).
+        /// </summary>
+        public static string RequestTimeout {
+            get {
+                return ResourceManager.GetString("RequestTimeout", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to {0} must be a time span like 0:05:00.
+        /// </summary>
+        public static string InvalidTimeSpanError {
+            get {
+                return ResourceManager.GetString("InvalidTimeSpanError", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to &apos;{0}&apos; is not an IP address the Modbus server can listen on.
+        /// </summary>
+        public static string ServerSettingsInvalidIpAddress {
+            get {
+                return ResourceManager.GetString("ServerSettingsInvalidIpAddress", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to The polling intervals must be longer than zero.
+        /// </summary>
+        public static string ServerSettingsInvalidRefreshRate {
+            get {
+                return ResourceManager.GetString("ServerSettingsInvalidRefreshRate", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to The mapping for {0} names phase {1}; a phase is 1, 2 or 3.
+        /// </summary>
+        public static string ServerSettingsInvalidPhase {
+            get {
+                return ResourceManager.GetString("ServerSettingsInvalidPhase", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to &apos;{0}&apos; is not an absolute URL the web server can listen on.
+        /// </summary>
+        public static string ServerSettingsInvalidUrl {
+            get {
+                return ResourceManager.GetString("ServerSettingsInvalidUrl", resourceCulture);
+            }
+        }
+
     }
 }

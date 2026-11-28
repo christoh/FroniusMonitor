@@ -1995,4 +1995,163 @@
   <data name="OpenApiDocument" xml:space="preserve">
     <value>OpenAPI document</value>
   </data>
+  <data name="ServerSettings" xml:space="preserve">
+    <value>Server settings</value>
+  </data>
+  <data name="BusyLoadingServerSettings" xml:space="preserve">
+    <value>Loading server settings</value>
+  </data>
+  <data name="CannotSaveServerSettings" xml:space="preserve">
+    <value>The server settings cannot be saved</value>
+  </data>
+  <data name="RestartServerQuestion" xml:space="preserve">
+    <value>The settings were saved. They only take effect when the server starts again. Stop the server now so that its host (Docker, a service) restarts it? Where nothing restarts it, it stays stopped.</value>
+  </data>
+  <data name="RestartServer" xml:space="preserve">
+    <value>Restart server</value>
+  </data>
+  <data name="ServerRestarting" xml:space="preserve">
+    <value>The server is stopping. It will be back when its host has restarted it; you will have to log in again then.</value>
+  </data>
+  <data name="Server" xml:space="preserve">
+    <value>Server</value>
+  </data>
+  <data name="ModbusServerAddress" xml:space="preserve">
+    <value>Modbus server address</value>
+  </data>
+  <data name="ModbusServerPort" xml:space="preserve">
+    <value>Modbus server port</value>
+  </data>
+  <data name="WebServerUrls" xml:space="preserve">
+    <value>Web server URLs (one per line)</value>
+  </data>
+  <data name="TrustedProxies" xml:space="preserve">
+    <value>Trusted proxies (one per line)</value>
+  </data>
+  <data name="EnableGuestAccount" xml:space="preserve">
+    <value>Enable the built-in guest account</value>
+  </data>
+  <data name="Authentication" xml:space="preserve">
+    <value>Authentication</value>
+  </data>
+  <data name="BearerToken" xml:space="preserve">
+    <value>Bearer token</value>
+  </data>
+  <data name="BearerTokenLifetime" xml:space="preserve">
+    <value>Bearer token lifetime (minutes)</value>
+  </data>
+  <data name="EnableBasicAuthentication" xml:space="preserve">
+    <value>Enable Basic authentication (debugging)</value>
+  </data>
+  <data name="EnableCookieAuthentication" xml:space="preserve">
+    <value>Enable cookie authentication (debugging)</value>
+  </data>
+  <data name="PollingInterval" xml:space="preserve">
+    <value>Polling interval</value>
+  </data>
+  <data name="ConfigPollingInterval" xml:space="preserve">
+    <value>Configuration polling interval</value>
+  </data>
+  <data name="LogDirectory" xml:space="preserve">
+    <value>Log directory</value>
+  </data>
+  <data name="CertificateFingerprint" xml:space="preserve">
+    <value>Certificate fingerprint</value>
+  </data>
+  <data name="SerialNumber" xml:space="preserve">
+    <value>Serial number</value>
+  </data>
+  <data name="Phase" xml:space="preserve">
+    <value>Phase</value>
+  </data>
+  <data name="ModbusAddress" xml:space="preserve">
+    <value>Modbus address</value>
+  </data>
+  <data name="Port" xml:space="preserve">
+    <value>Port</value>
+  </data>
+  <data name="SunSpecClients" xml:space="preserve">
+    <value>SunSpec clients</value>
+  </data>
+  <data name="ModbusMappings" xml:space="preserve">
+    <value>Modbus mappings</value>
+  </data>
+  <data name="Enabled" xml:space="preserve">
+    <value>Enabled</value>
+  </data>
+  <data name="MappingRefresh" xml:space="preserve">
+    <value>Device list refresh (minutes)</value>
+  </data>
+  <data name="PvSystemId" xml:space="preserve">
+    <value>PV system ID</value>
+  </data>
+  <data name="RefreshMinutes" xml:space="preserve">
+    <value>Refresh (minutes)</value>
+  </data>
+  <data name="PostalCode" xml:space="preserve">
+    <value>Postal code</value>
+  </data>
+  <data name="GridOperatorId" xml:space="preserve">
+    <value>Grid operator ID</value>
+  </data>
+  <data name="AwattarSurcharge" xml:space="preserve">
+    <value>Awattar surcharge (ct/kWh)</value>
+  </data>
+  <data name="PriceRegion" xml:space="preserve">
+    <value>Price region</value>
+  </data>
+  <data name="DwdStationId" xml:space="preserve">
+    <value>DWD station ID</value>
+  </data>
+  <data name="EnergyData" xml:space="preserve">
+    <value>Energy data</value>
+  </data>
+  <data name="Ipv4Watchdog" xml:space="preserve">
+    <value>IPv4 watchdog</value>
+  </data>
+  <data name="PublicAddress" xml:space="preserve">
+    <value>Public IPv4 address</value>
+  </data>
+  <data name="ReferenceAddresses" xml:space="preserve">
+    <value>Reference addresses</value>
+  </data>
+  <data name="IntervalSeconds" xml:space="preserve">
+    <value>Check interval (s)</value>
+  </data>
+  <data name="PingCount" xml:space="preserve">
+    <value>Pings per check</value>
+  </data>
+  <data name="PingTimeout" xml:space="preserve">
+    <value>Ping timeout (ms)</value>
+  </data>
+  <data name="SwitchOnDelay" xml:space="preserve">
+    <value>Switch-on delay (s)</value>
+  </data>
+  <data name="VerifyDelay" xml:space="preserve">
+    <value>Verify delay (s)</value>
+  </data>
+  <data name="MaximumCyclesPerHour" xml:space="preserve">
+    <value>Max. cycles per hour</value>
+  </data>
+  <data name="UnreachableWarning" xml:space="preserve">
+    <value>Unreachable warning (min)</value>
+  </data>
+  <data name="RequestTimeout" xml:space="preserve">
+    <value>Request timeout (s)</value>
+  </data>
+  <data name="InvalidTimeSpanError" xml:space="preserve">
+    <value>{0} must be a time span like 0:05:00</value>
+  </data>
+  <data name="ServerSettingsInvalidIpAddress" xml:space="preserve">
+    <value>&apos;{0}&apos; is not an IP address the Modbus server can listen on</value>
+  </data>
+  <data name="ServerSettingsInvalidRefreshRate" xml:space="preserve">
+    <value>The polling intervals must be longer than zero</value>
+  </data>
+  <data name="ServerSettingsInvalidPhase" xml:space="preserve">
+    <value>The mapping for {0} names phase {1}; a phase is 1, 2 or 3</value>
+  </data>
+  <data name="ServerSettingsInvalidUrl" xml:space="preserve">
+    <value>&apos;{0}&apos; is not an absolute URL the web server can listen on</value>
+  </data>
 </root>

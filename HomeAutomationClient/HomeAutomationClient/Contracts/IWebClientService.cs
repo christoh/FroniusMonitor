@@ -93,6 +93,29 @@ public interface IWebClientService : IDisposable
 
     #endregion
 
+    #region ServerSettings
+
+    /// <summary>
+    /// The setup of the server's <c>Settings.xml</c>, for the server settings dialog: every connection with its
+    /// password, the collectors, the web server, the authentication. Needs the Administrator role.
+    /// </summary>
+    Task<ApiResult<ServerSettings>> GetServerSettings(CancellationToken token = default);
+
+    /// <summary>
+    /// Writes the whole setup back to the server's <c>Settings.xml</c>. What <see cref="ServerSettings"/> does not
+    /// carry - the users above all - keeps the value the server holds. Nothing takes effect until the server starts
+    /// again; see <see cref="RestartServer"/>. Needs the Administrator role.
+    /// </summary>
+    Task<ApiResult<bool>> SetServerSettings(ServerSettings settings, CancellationToken token = default);
+
+    /// <summary>
+    /// Stops the server, so that whoever runs it - Docker with <c>restart: always</c>, a service - starts it again
+    /// on the saved settings. Where nothing restarts it, this is a shutdown. Needs the Administrator role.
+    /// </summary>
+    Task<ApiResult<bool>> RestartServer(CancellationToken token = default);
+
+    #endregion
+
     #region IPowerConsumer
     Task<ApiResult<bool>> SwitchDevice(string deviceId, bool turnOn, CancellationToken token = default);
 

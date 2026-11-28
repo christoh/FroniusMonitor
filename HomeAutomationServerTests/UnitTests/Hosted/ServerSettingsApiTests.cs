@@ -1,0 +1,131 @@
+using System.Net;
+using De.Hochstaetter.Fronius.Models.Settings;
+using De.Hochstaetter.HomeAutomationClient.Contracts;
+using De.Hochstaetter.HomeAutomationClient.Services;
+using De.Hochstaetter.HomeAutomationServer.Controllers;
+using De.Hochstaetter.HomeAutomationServer.Models.Authorization;
+using De.Hochstaetter.HomeAutomationServer.Models.Settings;
+using De.Hochstaetter.HomeAutomationServer.Services;
+using De.Hochstaetter.HomeAutomationServerTests.UnitTests.Fakes;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Hosting.Server;
+using Microsoft.AspNetCore.Hosting.Server.Features;
+
+// Every call here goes to a loopback host and completes within a few milliseconds; a test that cannot be cancelled
+// for that long costs nothing, and the tokens would only bury the assertions.
+#pragma warning disable xUnit1051
+
+namespace De.Hochstaetter.HomeAutomationServerTests.UnitTests.Hosted;
+
+/// <summary>
+/// The server settings endpoints of <see cref="SettingsController"/>, end to end like
+/// <see cref="UserManagementTests"/>: a Kestrel host with the real API authentication and the client's own
+/// <see cref="WebClientService"/> talking to it, so the JSON shapes, the Administrator check and the write to
+/// <c>Settings.xml</c> are proven against each other. Nobody stops the host: the restart is only ever asked for
+/// by a user it refuses.
+/// </summary>
+[Collection("Settings")]
+public sealed class ServerSettingsApiTests : IAsyncLifetime
+{
+    private const string AdminName = "root";
+    private const string MemberName = "bob";
+
+    private readonly string settingsFile = Path.Combine(Path.GetTempPath(), $"ServerSettingsApiTests-{Guid.NewGuid():N}.xml");
+
+    private readonly Settings settings = new()
+    {
+        Users = [TestUsers.Create(AdminName, Roles.Administrator), TestUsers.Create(MemberName, Roles.User)],
+        Gen24Connections = [new WebConnection { BaseUrl = "http://inverter", UserName = "customer", Password = "gen24-pw" }],
+    };
+
+    private WebApplication app = null!;
+    private string apiUri = null!;
+    private IWebClientService admin = null!;
+
+    public async ValueTask InitializeAsync()
+    {
+        // SaveAsync without a name writes to this static; the "Settings" collection keeps the classes that point
+        // it at their own temp file from deciding each other's, see UserManagementTests.
+        Settings.SettingsFileName = settingsFile;
+
+        var builder = WebApplication.CreateBuilder();
+        builder.Logging.AddTestOutput(LogLevel.Warning);
+        builder.WebHost.UseUrls("http://127.0.0.1:0");
+        builder.Services.AddSingleton(settings);
+        builder.Services.Configure<UserList>(u => u.Users = settings.Users);
+        builder.Services.AddControllers().AddApplicationPart(typeof(IdentityController).Assembly);
+        builder.Services.AddApiAuthentication();
+
+        app = builder.Build();
+        app.MapControllers();
+        await app.StartAsync();
+
+        var address = app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.First();
+        apiUri = address + "/api/";
+        admin = await LoggedIn(AdminName, TestUsers.Password);
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        admin.Dispose();
+        await app.DisposeAsync();
+        File.Delete(settingsFile);
+    }
+
+    [Fact]
+    public async Task An_administrator_reads_changes_and_persists_the_settings()
+    {
+        var read = await admin.GetServerSettings();
+        Assert.Equal(HttpStatusCode.OK, read.Status);
+        var dto = Assert.IsType<ServerSettings>(read.Payload);
+        Assert.Equal("gen24-pw", Assert.Single(dto.Gen24Connections).Password);
+
+        dto.ServerPort = 502;
+        dto.Gen24Connections.Add(new ServerWebConnection { BaseUrl = "http://inverter2", UserName = "customer", Password = "second-pw" });
+        dto.EnableGuestAccount = false;
+
+        Assert.Equal(HttpStatusCode.OK, (await admin.SetServerSettings(dto)).Status);
+
+        var onDisk = Settings.Load(settingsFile);
+        Assert.Equal((ushort)502, onDisk.ServerPort);
+        Assert.False(onDisk.EnableGuestAccount);
+        Assert.Equal(2, onDisk.Gen24Connections.Count);
+        Assert.Equal("second-pw", onDisk.Gen24Connections[1].Password);
+        Assert.DoesNotContain("second-pw", await File.ReadAllTextAsync(settingsFile, TestContext.Current.CancellationToken));
+
+        // The write carried no users, and the ones the server holds are still there, on disk as in memory.
+        Assert.Equal(2, onDisk.Users.Count);
+        Assert.True(onDisk.Users.Single(u => u.Username == AdminName).Authenticate(TestUsers.Password));
+    }
+
+    [Fact]
+    public async Task A_user_without_the_administrator_role_is_refused_everywhere()
+    {
+        using var member = await LoggedIn(MemberName, TestUsers.Password);
+
+        Assert.Equal(HttpStatusCode.Forbidden, (await member.GetServerSettings()).Status);
+        Assert.Equal(HttpStatusCode.Forbidden, (await member.SetServerSettings(new ServerSettings())).Status);
+        Assert.Equal(HttpStatusCode.Forbidden, (await member.RestartServer()).Status);
+        Assert.Equal((ushort)1502, settings.ServerPort);
+    }
+
+    [Fact]
+    public async Task A_value_the_server_cannot_run_with_is_refused_and_nothing_is_written()
+    {
+        var dto = new ServerSettings { ServerIpAddress = "not-an-ip" };
+
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await admin.SetServerSettings(dto)).Status);
+        Assert.Equal("::", settings.ServerIpAddress);
+        Assert.False(File.Exists(settingsFile));
+    }
+
+    private async Task<IWebClientService> LoggedIn(string userName, string password)
+    {
+        var client = new WebClientService();
+        client.Initialize(apiUri, "test", "1.0");
+        var login = await client.Login(userName, password);
+        Assert.Equal(HttpStatusCode.OK, login.Status);
+        return client;
+    }
+}

@@ -29,6 +29,15 @@ paths:
   - Fronius/Models/Gen24/Settings/**
   - FroniusMonitor/ViewModels/InverterSettingsViewModel.cs
   - HomeAutomationClient/HomeAutomationClient/Contracts/IWebClientService.cs
+  - HomeAutomationClient/HomeAutomationClient/ViewModels/Dialogs/ServerSettingsDialogViewModel.cs
+  - HomeAutomationClient/HomeAutomationClient/ViewModels/Dialogs/WebConnectionItemViewModel.cs
+  - HomeAutomationClient/HomeAutomationClient/ViewModels/Dialogs/ModbusMappingItemViewModel.cs
+  - HomeAutomationClient/HomeAutomationClient/ViewModels/Dialogs/SunSpecClientItemViewModel.cs
+  - HomeAutomationClient/HomeAutomationClient/Views/Dialogs/ServerSettingsDialogView.axaml
+  - HomeAutomationServer/Controllers/SettingsController.cs
+  - HomeAutomationServer/Models/Settings/ServerSettingsMapper.cs
+  - HomeAutomationServer/Models/Settings/Settings.cs
+  - Fronius/Models/WebApi/ServerSettings.cs
 ---
 
 # Lifecycle contract: the settings dialogs
@@ -736,6 +745,37 @@ the row stays 18 pixels - and `CompactTextColumn`s for the rest. Not ported: the
 request thread has none. Anything the server parses returns plain lists - `Gen24ChargingRule.ParseList` next to the
 `Parse` that the WPF app still needs. There is a test for it, because the difference is invisible until it runs off
 a UI thread.
+
+## The server's own settings
+
+Since 2026-11-28 the Settings menu also carries the server itself (`ServerSettingsEntry` beside
+`UserManagementEntry`): everything in the server's `Settings.xml` that is setup, in one dialog whose Apply is one
+write because the file is one write.
+
+- **Over https, whole, Administrator in both directions.** `GET`/`PUT api/Settings` carry the whole
+  `ServerSettings` (`Fronius/Models/WebApi`), passwords in clear, which is why even the read wants
+  `Administrator`. `ServerSettingsMapper` on the server is the one place that knows both shapes; a field added to
+  the file is added there once for both directions.
+- **Two things are not in it, and a write keeps them:** the users (the user management dialog owns them, through
+  `api/Identity/users`) and, while its section stays, the Toshiba session and Azure device id, which are the
+  server's state rather than setup. Switching a section off in the dialog removes it from the file, state
+  included - that is what the switch means.
+- **Saving changes nothing until the server starts again.** Almost everything in the file is read once in
+  `Program` while the host is built, so Apply ends by offering the restart: `POST api/Settings/restart` answers,
+  then stops the application a second later, and whoever runs it - Docker with `restart: always`, a service -
+  starts it on the new file. Where nothing restarts it, the offer is a shutdown, and the dialog says so before it
+  makes it.
+- **A write the server refuses changes nothing.** The mapper validates before it writes (the Modbus listen
+  address parses, the polling intervals are longer than zero, a mapping's phase is 1 to 3, a listen URL is one
+  Kestrel can take - wildcard hosts included, which no `Uri` parses) and the controller answers 422. The dialog
+  asks the same things first, through the rules on its text properties plus the address and the two
+  `TimeSpan` texts it reads by hand; a switched-off section is not asked, because its fields are disabled and an
+  error there could not be corrected. Own errors are collected **per property**: a refused field does not always
+  name itself in its validation result, so filtering `GetErrors()` by member name let a hidden section's error
+  through - measured by `ServerSettingsViewModelTests`.
+- `Settings.Save` now updates the password checksum of **every** connection, Gen24 and WattPilot included. Before
+  this dialog nothing wrote their passwords but a text editor, and a checksum left stale reads as a password
+  nobody set.
 
 ## Still open
 
