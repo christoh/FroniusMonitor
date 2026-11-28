@@ -217,7 +217,8 @@ Looked at through SSM on 2026-11-28, read only:
   2026-11-28). Do not set a service on amazon2 back to `linux/arm/v7`, and do not take an arm/v7 image as a
   fallback for it. Rolling out should be,
   as before, `docker compose pull home-automation-client && docker compose up -d --no-deps home-automation-client`
-  in that directory - not yet tried on this host. The image it ran then had no `RepoDigests`, so it had not been pulled there; compare a rollout by the
+  in that directory - done that way on 2026-11-28 for `cf4c9a9b` (the image the publish workflow had built from
+  `master` at 22:53 UTC): healthy again after about 35 s. The image it ran before had no `RepoDigests`, so it had not been pulled there; compare a rollout by the
   digest of the image pulled, not with what ran before.
 - The same compose file has `nginx.kartellvz` (certbot's certificates in its `letsencrypt` volume), `ntp`,
   `onedrive-mcp.kartellvz` and `whatsapp-mcp.kartellvz`, all running, every service on `linux/arm64`. Its
