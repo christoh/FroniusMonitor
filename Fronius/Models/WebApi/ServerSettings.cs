@@ -54,6 +54,24 @@ public class ServerSettings
 
     /// <summary>The FRITZ!Box whose IPv4 is watched, or <see langword="null"/> when the server watches none.</summary>
     public Ipv4WatchdogServerSettings? Ipv4Watchdog { get; set; }
+
+    /// <summary>
+    /// Whether Kestrel can listen on <paramref name="url"/>, one entry of <see cref="WebServerUrls"/>. Here rather
+    /// than on either side, because the server refuses what this refuses and the dialog asks it first. More than an
+    /// absolute <see cref="Uri"/>: the wildcard hosts a listen address lives on - <c>http://*:8080</c>,
+    /// <c>http://+:8080</c> - are no URI at all, so the host is stood in for before the rest of the shape is asked.
+    /// </summary>
+    public static bool IsListenUrl(string url)
+    {
+        var candidate = url.Trim().Replace("://*:", "://localhost:").Replace("://+:", "://localhost:");
+
+        if (candidate.EndsWith("://*", StringComparison.Ordinal) || candidate.EndsWith("://+", StringComparison.Ordinal))
+        {
+            candidate = candidate[..^1] + "localhost";
+        }
+
+        return Uri.TryCreate(candidate, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https";
+    }
 }
 
 /// <summary>One connection of <see cref="ServerSettings"/>: where a device is and how the server logs in to it.</summary>

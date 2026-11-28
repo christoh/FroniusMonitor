@@ -1,6 +1,8 @@
+using System.Globalization;
 using De.Hochstaetter.Fronius.Models.Charging;
 using De.Hochstaetter.HomeAutomationClient.Models.Dialogs;
 using De.Hochstaetter.HomeAutomationClient.ViewModels.Dialogs;
+using Loc = De.Hochstaetter.Fronius.Localization.Resources;
 
 namespace De.Hochstaetter.HomeAutomationServerTests.UnitTests;
 
@@ -56,9 +58,9 @@ public class ServerSettingsViewModelTests
         var dialog = Dialog();
         dialog.ServerPortText = "502";
         dialog.Gen24Connections.Items[0].Password = "new-pw";
-        dialog.RefreshRateText = 0.5.ToString(System.Globalization.CultureInfo.CurrentCulture);
+        dialog.RefreshRateText = 0.5.ToString(CultureInfo.CurrentCulture);
         dialog.WebServerUrlsText = "http://*:8080\nhttps://*:8443";
-        dialog.EnergySurchargeText = 2.5m.ToString(System.Globalization.CultureInfo.CurrentCulture);
+        dialog.EnergySurchargeText = 2.5m.ToString(CultureInfo.CurrentCulture);
         dialog.HasSolarWeb = false;
 
         dialog.WattPilotConnections.AddCommand.Execute(null);
@@ -136,6 +138,17 @@ public class ServerSettingsViewModelTests
         var errors = dialog.CollectErrors();
 
         Assert.Equal(4, errors.Count);
+    }
+
+    [Fact]
+    public void A_listen_url_the_server_would_refuse_is_reported_before_it_is_sent()
+    {
+        var dialog = Dialog();
+        dialog.WebServerUrlsText = "http://*:8080\nnot a url\nhttps://+:8443";
+
+        var error = Assert.Single(dialog.CollectErrors());
+
+        Assert.Equal(string.Format(CultureInfo.CurrentCulture, Loc.ServerSettingsInvalidUrl, "not a url"), error);
     }
 
     [Fact]

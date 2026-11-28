@@ -507,6 +507,11 @@ public sealed partial class ServerSettingsDialogViewModel(DialogParameters param
             errors.Add(string.Format(CultureInfo.CurrentCulture, Loc.ServerSettingsInvalidIpAddress, ServerIpAddress));
         }
 
+        // The same check the server makes, asked here first so that every error is in the one list.
+        errors.AddRange(LinesIn(WebServerUrlsText)
+            .Where(url => !ServerSettings.IsListenUrl(url))
+            .Select(url => string.Format(CultureInfo.CurrentCulture, Loc.ServerSettingsInvalidUrl, url)));
+
         return errors;
     }
 

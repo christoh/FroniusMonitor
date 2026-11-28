@@ -1,3 +1,4 @@
+using System.Globalization;
 using De.Hochstaetter.Fronius.Models.Charging;
 using De.Hochstaetter.Fronius.Models.Settings;
 using De.Hochstaetter.Fronius.Models.ToshibaAc;
@@ -243,7 +244,7 @@ public sealed class ServerSettingsTests : IDisposable
         dto.ServerIpAddress = address;
         dto.ServerPort = 999;
 
-        Assert.Throws<ArgumentException>(() => ServerSettingsMapper.ApplyTo(settings, dto));
+        Assert.Throws<ServerSettingsRefusedException>(() => ServerSettingsMapper.ApplyTo(settings, dto));
         Assert.Equal("192.168.178.5", settings.ServerIpAddress);
         Assert.Equal((ushort)502, settings.ServerPort);
     }
@@ -255,14 +256,35 @@ public sealed class ServerSettingsTests : IDisposable
 
         var phase = ServerSettingsMapper.ToDto(settings);
         phase.ModbusMappings[0].Phase = 4;
-        Assert.Throws<ArgumentException>(() => ServerSettingsMapper.ApplyTo(settings, phase));
+        Assert.Throws<ServerSettingsRefusedException>(() => ServerSettingsMapper.ApplyTo(settings, phase));
 
         var url = ServerSettingsMapper.ToDto(settings);
         url.WebServerUrls = ["not a url"];
-        Assert.Throws<ArgumentException>(() => ServerSettingsMapper.ApplyTo(settings, url));
+        Assert.Throws<ServerSettingsRefusedException>(() => ServerSettingsMapper.ApplyTo(settings, url));
 
         var rate = ServerSettingsMapper.ToDto(settings);
         rate.Gen24DataCollector.RefreshRate = TimeSpan.Zero;
-        Assert.Throws<ArgumentException>(() => ServerSettingsMapper.ApplyTo(settings, rate));
+        Assert.Throws<ServerSettingsRefusedException>(() => ServerSettingsMapper.ApplyTo(settings, rate));
+    }
+
+    [Fact]
+    public void A_refusal_speaks_the_language_of_the_request_and_logs_in_english()
+    {
+        var dto = ServerSettingsMapper.ToDto(Full());
+        dto.ServerIpAddress = "not-an-ip";
+        var (culture, uiCulture) = (CultureInfo.CurrentCulture, CultureInfo.CurrentUICulture);
+
+        try
+        {
+            CultureInfo.CurrentCulture = CultureInfo.CurrentUICulture = new CultureInfo("de-DE");
+            var refusal = Assert.Throws<ServerSettingsRefusedException>(() => ServerSettingsMapper.Validate(dto));
+
+            Assert.Equal("'not-an-ip' ist keine IP-Adresse, auf der der Modbus-Server lauschen kann", refusal.Message);
+            Assert.Equal("'not-an-ip' is not an IP address the Modbus server can listen on", refusal.LogMessage);
+        }
+        finally
+        {
+            (CultureInfo.CurrentCulture, CultureInfo.CurrentUICulture) = (culture, uiCulture);
+        }
     }
 }

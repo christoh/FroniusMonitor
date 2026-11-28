@@ -40,6 +40,7 @@ paths:
   - HomeAutomationClient/HomeAutomationClient/Models/SettingsMenuEntry.cs
   - HomeAutomationServer/Controllers/SettingsController.cs
   - HomeAutomationServer/Models/Settings/ServerSettingsMapper.cs
+  - HomeAutomationServer/Models/Settings/ServerSettingsRefusedException.cs
   - HomeAutomationServer/Models/Settings/Settings.cs
   - Fronius/Models/WebApi/ServerSettings.cs
   - HomeAutomationServer/Models/Settings/ToshibaHvacSettings.cs
@@ -780,7 +781,10 @@ Since 2026-11-28 the Settings menu also carries the server itself (`SettingsMenu
   `Program` while the host is built, so Apply ends by offering the restart: `POST api/Settings/restart` answers,
   then stops the application a second later, and whoever runs it - Docker with `restart: always`, a service -
   starts it on the new file. Where nothing restarts it, the offer is a shutdown, and the dialog says so before it
-  makes it.
+  makes it. The process then ends with `Program.RestartExitCode` (75, `EX_TEMPFAIL`) instead of 0: the
+  controller sets `Environment.ExitCode` and `Main` returns it. With 0, a supervisor that only restarts what
+  failed - systemd's `Restart=on-failure`, Docker's `restart: on-failure` - took the restart for a server meant
+  to stop.
 - **That only holds because `ServerSettingsMapper.ApplyTo` never writes into a section, it replaces it.** The
   running services hold the section objects they were started with: `UserList.Authentication` *is*
   `Settings.Authentication` (`Program` hands over the reference), and the authentication reads it on every
@@ -796,11 +800,15 @@ Since 2026-11-28 the Settings menu also carries the server itself (`SettingsMenu
 - **A write the server refuses changes nothing.** `ServerSettingsMapper.Validate` asks what can be asked without
   starting the server (the Modbus listen address parses, the polling intervals are longer than zero, a mapping's
   phase is 1 to 3, a listen URL is one Kestrel can take - wildcard hosts included, which no `Uri` parses) and the
-  controller answers 422, before anything else happens. The dialog asks the same things first, except the listen
-  URLs, through the rules on its text properties plus the address it reads by hand; a switched-off section is not
-  asked, because its fields are disabled and an error there could not be corrected. Own errors are collected
+  controller answers 422, before anything else happens. The dialog asks the same things first, through the rules
+  on its text properties plus the address and the listen URLs it reads by hand - the URLs through
+  `ServerSettings.IsListenUrl` (`Fronius/Models/WebApi`), the one check both sides call; a switched-off section is
+  not asked, because its fields are disabled and an error there could not be corrected. Own errors are collected
   **per property**: a refused field does not always name itself in its validation result, so filtering
   `GetErrors()` by member name let a hidden section's error through - measured by `ServerSettingsViewModelTests`.
+  A refusal is a `ServerSettingsRefusedException`: its `Message` is in the language of the request, for the
+  dialog, its `LogMessage` the same resource in English, because the log is English whoever asked. The controller
+  used to log the localized text.
 - **The validation cannot catch everything that locks the server out, so a write keeps the file it replaces.**
   A listen URL the Docker port mapping does not forward, `https` without a certificate, a Modbus address that is
   not the machine's or a port that is taken all pass, and after the restart the server is either unreachable or

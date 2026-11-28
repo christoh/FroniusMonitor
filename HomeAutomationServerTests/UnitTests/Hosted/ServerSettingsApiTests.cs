@@ -2,6 +2,7 @@ using System.Net;
 using De.Hochstaetter.Fronius.Models.Settings;
 using De.Hochstaetter.HomeAutomationClient.Contracts;
 using De.Hochstaetter.HomeAutomationClient.Services;
+using De.Hochstaetter.HomeAutomationServer;
 using De.Hochstaetter.HomeAutomationServer.Controllers;
 using De.Hochstaetter.HomeAutomationServer.Models.Authorization;
 using De.Hochstaetter.HomeAutomationServer.Models.Settings;
@@ -22,8 +23,8 @@ namespace De.Hochstaetter.HomeAutomationServerTests.UnitTests.Hosted;
 /// The server settings endpoints of <see cref="SettingsController"/>, end to end like
 /// <see cref="UserManagementTests"/>: a Kestrel host with the real API authentication and the client's own
 /// <see cref="WebClientService"/> talking to it, so the JSON shapes, the Administrator check and the write to
-/// <c>Settings.xml</c> are proven against each other. Nobody stops the host: the restart is only ever asked for
-/// by a user it refuses.
+/// <c>Settings.xml</c> are proven against each other. Each test has a host of its own, so the one test that has an
+/// administrator restart it stops nobody else's.
 /// </summary>
 [Collection("Settings")]
 public sealed class ServerSettingsApiTests : IAsyncLifetime
@@ -139,6 +140,26 @@ public sealed class ServerSettingsApiTests : IAsyncLifetime
         dto.ServerIpAddress = "not-an-ip";
         Assert.Equal(HttpStatusCode.UnprocessableEntity, (await admin.SetServerSettings(dto)).Status);
         Assert.Equal((ushort)1503, Settings.Load(settingsFile + ".bak").ServerPort);
+    }
+
+    [Fact]
+    public async Task An_administrators_restart_stops_the_host_and_asks_whoever_runs_it_to_start_it_again()
+    {
+        var stopping = new TaskCompletionSource();
+        using var registration = app.Lifetime.ApplicationStopping.Register(() => stopping.TrySetResult());
+
+        try
+        {
+            Assert.Equal(HttpStatusCode.OK, (await admin.RestartServer()).Status);
+            await stopping.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+
+            // Not 0, which a supervisor that restarts only what failed would take for a server meant to stop.
+            Assert.Equal(Program.RestartExitCode, Environment.ExitCode);
+        }
+        finally
+        {
+            Environment.ExitCode = 0;
+        }
     }
 
     private async Task<IWebClientService> LoggedIn(string userName, string password)

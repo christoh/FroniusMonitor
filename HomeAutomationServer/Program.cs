@@ -26,6 +26,14 @@ internal class Program
     /// <summary>The exit code where the settings leave nobody able to administer this server.</summary>
     internal const int NoAdministratorExitCode = 2;
 
+    /// <summary>
+    /// The exit code when the server stopped to be started again, on the settings the client's server settings
+    /// dialog has just saved - see <c>SettingsController.Restart</c>. Not 0, because a supervisor that only restarts
+    /// what failed (systemd's <c>Restart=on-failure</c>, Docker's <c>restart: on-failure</c>) takes 0 for a server
+    /// that was meant to stop. 75 is <c>EX_TEMPFAIL</c> of <c>sysexits.h</c>: a temporary failure, to be retried.
+    /// </summary>
+    internal const int RestartExitCode = 75;
+
     private static ModbusServerService? server;
 
     private static ILogger? logger;
@@ -358,7 +366,10 @@ internal class Program
         // Configure the HTTP request pipeline.
         await settings.SaveAsync().ConfigureAwait(false);
         await app.RunAsync().ConfigureAwait(false);
-        return 0;
+
+        // 0 unless something asked for another one on the way out - RestartExitCode, when the host was stopped to
+        // be started again.
+        return Environment.ExitCode;
     }
 
     /// <summary>

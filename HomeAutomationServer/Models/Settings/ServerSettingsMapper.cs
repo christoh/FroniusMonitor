@@ -88,7 +88,7 @@ public static class ServerSettingsMapper
     /// not at all where the user declines the restart. Given new objects, the running server keeps what it was
     /// started with until it starts again, every part of it alike.
     /// </remarks>
-    /// <exception cref="ArgumentException">A value the server cannot run with. Nothing has been changed then.</exception>
+    /// <exception cref="ServerSettingsRefusedException">A value the server cannot run with. Nothing has been changed then.</exception>
     public static void ApplyTo(Settings settings, ServerSettings dto)
     {
         Validate(dto);
@@ -163,46 +163,39 @@ public static class ServerSettingsMapper
     /// <see cref="ApplyTo(Settings, ServerSettings)"/> asks this itself; the controller asks it first as well, so
     /// that a write that is refused leaves the backup of the last file alone.
     /// </summary>
-    /// <exception cref="ArgumentException">A value the server cannot run with.</exception>
+    /// <exception cref="ServerSettingsRefusedException">A value the server cannot run with.</exception>
     public static void Validate(ServerSettings dto)
     {
         if (!IPAddress.TryParse(dto.ServerIpAddress.Trim(), out _))
         {
-            throw new ArgumentException(string.Format(CultureInfo.CurrentCulture, Loc.ServerSettingsInvalidIpAddress, dto.ServerIpAddress));
+            throw Refused(nameof(Loc.ServerSettingsInvalidIpAddress), dto.ServerIpAddress);
         }
 
         if (dto.Gen24DataCollector.RefreshRate <= TimeSpan.Zero || dto.Gen24DataCollector.ConfigRefreshRate <= TimeSpan.Zero)
         {
-            throw new ArgumentException(Loc.ServerSettingsInvalidRefreshRate);
+            throw Refused(nameof(Loc.ServerSettingsInvalidRefreshRate));
         }
 
         foreach (var mapping in dto.ModbusMappings.Where(mapping => mapping.Phase is < 1 or > 3))
         {
-            throw new ArgumentException(string.Format(CultureInfo.CurrentCulture, Loc.ServerSettingsInvalidPhase, mapping.SerialNumber, mapping.Phase));
+            throw Refused(nameof(Loc.ServerSettingsInvalidPhase), mapping.SerialNumber, mapping.Phase);
         }
 
-        foreach (var url in dto.WebServerUrls.Where(url => !string.IsNullOrWhiteSpace(url) && !IsListenUrl(url.Trim())))
+        foreach (var url in dto.WebServerUrls.Where(url => !string.IsNullOrWhiteSpace(url) && !ServerSettings.IsListenUrl(url)))
         {
-            throw new ArgumentException(string.Format(CultureInfo.CurrentCulture, Loc.ServerSettingsInvalidUrl, url));
+            throw Refused(nameof(Loc.ServerSettingsInvalidUrl), url);
         }
     }
 
     /// <summary>
-    /// Whether Kestrel can listen on this. More than an absolute <see cref="Uri"/>: the wildcard hosts a listen
-    /// address lives on - <c>http://*:8080</c>, <c>http://+:8080</c> - are no URI at all, so the host is stood in
-    /// for before the rest of the shape is asked.
+    /// The refusal of a value, in the words of the resource <paramref name="resourceName"/>: in the language of the
+    /// request for the dialog that sent it, and in English for the log, which is English whoever asked.
     /// </summary>
-    private static bool IsListenUrl(string url)
-    {
-        var candidate = url.Replace("://*:", "://localhost:").Replace("://+:", "://localhost:");
-
-        if (candidate.EndsWith("://*", StringComparison.Ordinal) || candidate.EndsWith("://+", StringComparison.Ordinal))
-        {
-            candidate = candidate[..^1] + "localhost";
-        }
-
-        return Uri.TryCreate(candidate, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https";
-    }
+    private static ServerSettingsRefusedException Refused(string resourceName, params object?[] args) => new
+    (
+        string.Format(CultureInfo.CurrentCulture, Loc.ResourceManager.GetString(resourceName, Loc.Culture)!, args),
+        string.Format(CultureInfo.InvariantCulture, Loc.ResourceManager.GetString(resourceName, CultureInfo.InvariantCulture)!, args)
+    );
 
     private static ServerWebConnection ToDto(WebConnection connection) => CopyTo(new ServerWebConnection(), connection);
 

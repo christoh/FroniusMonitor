@@ -62,11 +62,11 @@ public class SettingsController(Settings settings, ILogger<SettingsController> l
         {
             ServerSettingsMapper.Validate(dto);
         }
-        catch (ArgumentException ex)
+        catch (ServerSettingsRefusedException ex)
         {
             if (logger.IsEnabled(LogLevel.Error))
             {
-                logger.LogError("Server settings were refused: {Reason}", ex.Message);
+                logger.LogError("Server settings were refused: {Reason}", ex.LogMessage);
             }
 
             return UnprocessableEntity(Helpers.GetProblemDetails(Loc.CannotSaveServerSettings, ex.Message));
@@ -101,6 +101,11 @@ public class SettingsController(Settings settings, ILogger<SettingsController> l
     /// it again on the settings that were just saved. Where nothing restarts it, this is a shutdown: the dialog
     /// says so before it offers it. The answer goes out first; the stop begins a second later.
     /// </summary>
+    /// <remarks>
+    /// The process ends with <see cref="Program.RestartExitCode"/> rather than 0, so that a supervisor that only
+    /// restarts what failed - systemd's <c>Restart=on-failure</c>, Docker's <c>restart: on-failure</c> - restarts
+    /// this as well. To them, 0 is a server that was meant to stop.
+    /// </remarks>
     [HttpPost("restart")]
     [ApiAuthorize(Roles = nameof(Roles.Administrator))]
     [ProducesResponseType<bool>(StatusCodes.Status200OK)]
@@ -112,6 +117,9 @@ public class SettingsController(Settings settings, ILogger<SettingsController> l
         {
             logger.LogWarning("The server was told to stop by {Username} from {Ip}, so that it restarts on the saved settings", HttpContext.User.Identity!.Name, HttpContext.Connection.RemoteIpAddress);
         }
+
+        // What Program.Main returns once the host has stopped.
+        Environment.ExitCode = Program.RestartExitCode;
 
         // Nobody awaits this, and nobody can: the response the caller is waiting for has to go out before the
         // host it came in on stops. There is nothing in it to fail that a caller could be told about.
