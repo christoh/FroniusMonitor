@@ -34,6 +34,10 @@ paths:
   - HomeAutomationClient/HomeAutomationClient/ViewModels/Dialogs/ModbusMappingItemViewModel.cs
   - HomeAutomationClient/HomeAutomationClient/ViewModels/Dialogs/SunSpecClientItemViewModel.cs
   - HomeAutomationClient/HomeAutomationClient/Views/Dialogs/ServerSettingsDialogView.axaml
+  - HomeAutomationClient/HomeAutomationClient/ViewModels/Dialogs/EditableList.cs
+  - HomeAutomationClient/HomeAutomationClient/Controls/EditableListEditor.axaml
+  - HomeAutomationClient/HomeAutomationClient/Controls/EditableListEditor.axaml.cs
+  - HomeAutomationClient/HomeAutomationClient/Models/SettingsMenuEntry.cs
   - HomeAutomationServer/Controllers/SettingsController.cs
   - HomeAutomationServer/Models/Settings/ServerSettingsMapper.cs
   - HomeAutomationServer/Models/Settings/Settings.cs
@@ -748,9 +752,9 @@ a UI thread.
 
 ## The server's own settings
 
-Since 2026-11-28 the Settings menu also carries the server itself (`ServerSettingsEntry` beside
-`UserManagementEntry`): everything in the server's `Settings.xml` that is setup, in one dialog whose Apply is one
-write because the file is one write.
+Since 2026-11-28 the Settings menu also carries the server itself (`SettingsMenuEntry.Server` beside
+`SettingsMenuEntry.UserManagement`, one class for both, told apart by instance): everything in the server's
+`Settings.xml` that is setup, in one dialog whose Apply is one write because the file is one write.
 
 - **Over https, whole, Administrator in both directions.** `GET`/`PUT api/Settings` carry the whole
   `ServerSettings` (`Fronius/Models/WebApi`), passwords in clear, which is why even the read wants
@@ -765,14 +769,36 @@ write because the file is one write.
   then stops the application a second later, and whoever runs it - Docker with `restart: always`, a service -
   starts it on the new file. Where nothing restarts it, the offer is a shutdown, and the dialog says so before it
   makes it.
-- **A write the server refuses changes nothing.** The mapper validates before it writes (the Modbus listen
-  address parses, the polling intervals are longer than zero, a mapping's phase is 1 to 3, a listen URL is one
-  Kestrel can take - wildcard hosts included, which no `Uri` parses) and the controller answers 422. The dialog
-  asks the same things first, through the rules on its text properties plus the address and the two
-  `TimeSpan` texts it reads by hand; a switched-off section is not asked, because its fields are disabled and an
-  error there could not be corrected. Own errors are collected **per property**: a refused field does not always
-  name itself in its validation result, so filtering `GetErrors()` by member name let a hidden section's error
-  through - measured by `ServerSettingsViewModelTests`.
+- **A write the server refuses changes nothing.** `ServerSettingsMapper.Validate` asks what can be asked without
+  starting the server (the Modbus listen address parses, the polling intervals are longer than zero, a mapping's
+  phase is 1 to 3, a listen URL is one Kestrel can take - wildcard hosts included, which no `Uri` parses) and the
+  controller answers 422, before anything else happens. The dialog asks the same things first, except the listen
+  URLs, through the rules on its text properties plus the address it reads by hand; a switched-off section is not
+  asked, because its fields are disabled and an error there could not be corrected. Own errors are collected
+  **per property**: a refused field does not always name itself in its validation result, so filtering
+  `GetErrors()` by member name let a hidden section's error through - measured by `ServerSettingsViewModelTests`.
+- **The validation cannot catch everything that locks the server out, so a write keeps the file it replaces.**
+  A listen URL the Docker port mapping does not forward, `https` without a certificate, a Modbus address that is
+  not the machine's or a port that is taken all pass, and after the restart the server is either unreachable or
+  dies at start - `restart: always` then restarts it into the same failure, and the dialog can no longer reach it
+  to undo the write. So `SettingsController.SetSettings` calls `Settings.BackUp` after the validation and before
+  the write: the file on disk is copied to `Settings.xml.bak`, next to it where a file may be created there,
+  otherwise into `SqliteStoreBase.HistoryDirectory`. In the Docker image it is always the latter - only
+  `Settings.xml` itself is mounted into `/app`, which belongs to root, and the server runs as `app` - and that is
+  the folder the Docker host mounts, so the copy lands on the host. The way back is copying it over `Settings.xml`
+  on the host. A write that cannot make the copy is answered with 500 and changes nothing. Only this endpoint backs
+  up: every other save writes state the server manages itself, and the save at every start would replace the
+  last file known to run with one that perhaps never did. A refused write leaves the copy alone (hosted test).
+- **The polling intervals are typed as seconds**, decimals allowed, under `MinMaxDouble` like every other number.
+  They used to be typed as a `TimeSpan`, and `TimeSpan.Parse("5")` is five *days* - which the server accepted,
+  because all it asks is "longer than zero".
+- **The five lists are `EditableList<T>`s, shown by one `EditableListEditor`** (`Controls`): the rows, Add and
+  Delete, and the selected row in the editor template the view hands it. The control binds through
+  `IEditableList`, because markup cannot name a generic type, and shows each row by `DisplayName` through
+  `DisplayMemberBinding`. **Without that binding a row keeps the text it arrived with**: Avalonia's default item
+  template reads `ToString()` once, when the data context arrives, not when a property of the row changes - a
+  connection added as "http://" stayed "http://" however much URL was typed. `EditableListEditorTests` measures
+  it headless, and fails without the binding.
 - `Settings.Save` now updates the password checksum of **every** connection, Gen24 and WattPilot included. Before
   this dialog nothing wrote their passwords but a text editor, and a checksum left stale reads as a password
   nobody set.

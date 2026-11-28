@@ -41,8 +41,15 @@ public abstract class SqliteStoreBase
     /// <summary>What the file holds, for the log line at start.</summary>
     protected abstract string Description { get; }
 
+    /// <summary>
+    /// The <c>history</c> folder next to the executable: where the history files are, and the one folder of the
+    /// Docker image the server may write to and a Docker host mounts. <see cref="Models.Settings.Settings.BackUp"/>
+    /// puts its copy here where it may not put it next to <c>Settings.xml</c>.
+    /// </summary>
+    public static string HistoryDirectory { get; } = Path.Combine(AppContext.BaseDirectory, "history");
+
     /// <summary>The default place of a history file: <c>history/&lt;fileName&gt;</c> next to the executable.</summary>
-    protected static string DefaultPath(string fileName) => Path.Combine(AppContext.BaseDirectory, "history", fileName);
+    protected static string DefaultPath(string fileName) => Path.Combine(HistoryDirectory, fileName);
 
     /// <summary>Creates the folder, the file and the tables where they do not exist, and upgrades an older schema.</summary>
     public async Task InitializeAsync(CancellationToken token = default)

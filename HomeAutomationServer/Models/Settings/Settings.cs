@@ -111,6 +111,55 @@ public class Settings
         }
     }
 
+    /// <inheritdoc cref="BackUp"/>
+    public static Task<string?> BackUpAsync(string fallbackDirectory, string? fileName = null, CancellationToken token = default) => Task.Run(() => BackUp(fallbackDirectory, fileName), token);
+
+    /// <summary>
+    /// Copies the file as it is on disk to <c>Settings.xml.bak</c>, for the settings dialog of the client to call
+    /// before it overwrites the file: a write that leaves the server unable to start, or unreachable - a listen
+    /// address nothing forwards to, an https address without a certificate - is then undone by copying the copy back
+    /// on the host. Only the dialog calls this. Every other write saves state the server manages itself, and a copy
+    /// made by one of those - the save at start included - would replace the last file that was known to run with
+    /// one that perhaps never did.
+    /// </summary>
+    /// <remarks>
+    /// The copy goes next to the file where a file may be created there, and into <paramref name="fallbackDirectory"/>
+    /// where it may not. In the Docker image that is the rule rather than the exception: only <c>Settings.xml</c>
+    /// itself is mounted into <c>/app</c>, which belongs to root, and the server runs as <c>app</c>. The history
+    /// folder is the one it may write to, and the one a Docker host mounts, so the copy is on the host there.
+    /// </remarks>
+    /// <returns>Where the copy went, or <see langword="null"/> when there was no file to copy.</returns>
+    /// <exception cref="IOException">Neither place could take the copy.</exception>
+    /// <exception cref="UnauthorizedAccessException">Neither place could take the copy.</exception>
+    public static string? BackUp(string fallbackDirectory, string? fileName = null)
+    {
+        lock (settingLock)
+        {
+            fileName = Path.GetFullPath(fileName ?? SettingsFileName);
+
+            if (!File.Exists(fileName))
+            {
+                return null;
+            }
+
+            var backupName = Path.GetFileName(fileName) + ".bak";
+            var nextToFile = Path.Combine(Path.GetDirectoryName(fileName)!, backupName);
+
+            try
+            {
+                File.Copy(fileName, nextToFile, overwrite: true);
+                return nextToFile;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                Directory.CreateDirectory(fallbackDirectory);
+                var inFallback = Path.Combine(fallbackDirectory, backupName);
+                File.Copy(fileName, inFallback, overwrite: true);
+                return inFallback;
+            }
+        }
+    }
+
     private static void UpdateChecksum(params WebConnection?[] connections)
     {
         connections.Where(connection => connection != null).Apply(connection => { connection!.PasswordChecksum = connection.CalculatedChecksum; });

@@ -5,7 +5,7 @@ namespace De.Hochstaetter.HomeAutomationClient.ViewModels.Dialogs;
 /// which meter. The numbers are edited as text - a box never binds to a number; see the rule about text input in
 /// <c>.claude/rules/ViewModelsForInteractionLogic.md</c>.
 /// </summary>
-public sealed partial class ModbusMappingItemViewModel : ViewModelBase
+public sealed partial class ModbusMappingItemViewModel : ViewModelBase, IHaveDisplayName
 {
     [ObservableProperty, NotifyPropertyChangedFor(nameof(DisplayName))]
     public partial string SerialNumber { get; set; } = string.Empty;

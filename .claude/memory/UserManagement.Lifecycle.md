@@ -5,7 +5,7 @@ paths:
   - HomeAutomationClient/HomeAutomationClient/ViewModels/Dialogs/UserEditorViewModel.cs
   - HomeAutomationClient/HomeAutomationClient/Views/Dialogs/UserManagementView.axaml
   - HomeAutomationClient/HomeAutomationClient/Views/Dialogs/UserEditorView.axaml
-  - HomeAutomationClient/HomeAutomationClient/Models/UserManagementEntry.cs
+  - HomeAutomationClient/HomeAutomationClient/Models/SettingsMenuEntry.cs
   - HomeAutomationClient/HomeAutomationClient/Views/MainView.axaml
   - HomeAutomationClient/HomeAutomationClient/Contracts/IUpdateService.cs
   - HomeAutomationClient/HomeAutomationClient/Services/UpdateService.cs
@@ -26,16 +26,18 @@ paths:
 
 # User management
 
-Add/edit/delete users, reachable from the Settings menu next to the devices. `UserManagementEntry.Instance` is the
-marker `MainViewModel.SettingsItems` appends; `MainViewModel.Settings(object)` recognises it and opens
-`UserManagementViewModel` instead of a device's settings dialog.
+Add/edit/delete users, reachable from the Settings menu next to the devices. `SettingsMenuEntry.UserManagement` is
+the marker `MainViewModel.SettingsItems` appends; `MainViewModel.Settings(object)` recognises it by instance and
+opens `UserManagementViewModel` instead of a device's settings dialog. `SettingsMenuEntry.Server`, the server
+settings dialog, is the other instance of the same class; until 2026-11-28 each was a class of its own
+(`UserManagementEntry`, `ServerSettingsEntry`) that differed in its text alone.
 
 ## Change password and Log out live behind the user's own name, not in Settings
 
 `MainView.axaml` turns the "who is logged in" text at the right of the menu bar into a `Button` (same
 `MenuButtonStyle` as Dashboard/Details/Settings) whose `Flyout` offers `Loc.ChangePassword` and `Loc.LogOut`,
 bound to `MainViewModel.ChangePasswordCommand` and `LogoutCommand`. Neither is in `SettingsItems` any more (the
-`ChangePasswordEntry` marker class is gone, `SettingsItems` is only devices plus `UserManagementEntry`) - the
+`ChangePasswordEntry` marker class is gone, `SettingsItems` is only devices plus the `SettingsMenuEntry`s) - the
 account you are logged in as is not a thing to configure, so it sits with your name rather than with the devices.
 
 **A `StaticResource` on a sibling cannot see a `Resources` dictionary declared on another sibling** - only on
@@ -77,7 +79,7 @@ the attempt would put the user who has just logged out straight back in.
 
 ## The client shows the entry to everyone, on purpose
 
-`SettingsItems` puts `UserManagementEntry.Instance` in the list unconditionally, not only for an administrator.
+`SettingsItems` puts `SettingsMenuEntry.UserManagement` in the list unconditionally, not only for an administrator.
 This looks wrong and isn't: the client is not where user management is secured. Every endpoint in
 `IdentityController` carries `[ApiAuthorize(Roles = nameof(Roles.Administrator))]`, and that is the only check
 that has to hold. Showing the entry to a non-administrator just means they get a clean "403 Forbidden" message box

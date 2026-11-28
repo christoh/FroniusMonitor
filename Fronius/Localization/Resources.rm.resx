@@ -1891,8 +1891,8 @@
   <data name="Enabled" xml:space="preserve">
     <value>Activà</value>
   </data>
-  <data name="ConfigPollingInterval" xml:space="preserve">
-    <value>Interval da dumonda da la configuraziun</value>
+  <data name="ConfigPollingIntervalSeconds" xml:space="preserve">
+    <value>Interval da dumonda da la configuraziun (s)</value>
   </data>
   <data name="EnableGuestAccount" xml:space="preserve">
     <value>Activar il conto da giast integrà</value>
@@ -1930,9 +1930,6 @@
   <data name="Phase" xml:space="preserve">
     <value>Fasa</value>
   </data>
-  <data name="InvalidTimeSpanError" xml:space="preserve">
-    <value>{0} sto esser ina durada sco 0:05:00</value>
-  </data>
   <data name="TrustedProxies" xml:space="preserve">
     <value>Proxys fidabels (in per lingia)</value>
   </data>
@@ -1962,6 +1959,9 @@
   </data>
   <data name="PollingInterval" xml:space="preserve">
     <value>Interval da dumonda</value>
+  </data>
+  <data name="PollingIntervalSeconds" xml:space="preserve">
+    <value>Interval da dumonda (s)</value>
   </data>
   <data name="ServerSettings" xml:space="preserve">
     <value>Parameters dal server</value>

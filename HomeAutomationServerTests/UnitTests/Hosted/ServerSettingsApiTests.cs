@@ -71,6 +71,7 @@ public sealed class ServerSettingsApiTests : IAsyncLifetime
         admin.Dispose();
         await app.DisposeAsync();
         File.Delete(settingsFile);
+        File.Delete(settingsFile + ".bak");
     }
 
     [Fact]
@@ -118,6 +119,26 @@ public sealed class ServerSettingsApiTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.UnprocessableEntity, (await admin.SetServerSettings(dto)).Status);
         Assert.Equal("::", settings.ServerIpAddress);
         Assert.False(File.Exists(settingsFile));
+    }
+
+    [Fact]
+    public async Task A_write_keeps_the_file_it_replaces_and_a_refused_one_keeps_the_copy_as_it_is()
+    {
+        var dto = Assert.IsType<ServerSettings>((await admin.GetServerSettings()).Payload);
+        dto.ServerPort = 1503;
+        Assert.Equal(HttpStatusCode.OK, (await admin.SetServerSettings(dto)).Status);
+
+        // The first write had no file to keep; the second keeps the one the first wrote.
+        Assert.False(File.Exists(settingsFile + ".bak"));
+        dto.ServerPort = 1504;
+        Assert.Equal(HttpStatusCode.OK, (await admin.SetServerSettings(dto)).Status);
+        Assert.Equal((ushort)1503, Settings.Load(settingsFile + ".bak").ServerPort);
+        Assert.Equal((ushort)1504, Settings.Load(settingsFile).ServerPort);
+
+        // A refused write does not touch the copy: it is still the file before the last write that was made.
+        dto.ServerIpAddress = "not-an-ip";
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await admin.SetServerSettings(dto)).Status);
+        Assert.Equal((ushort)1503, Settings.Load(settingsFile + ".bak").ServerPort);
     }
 
     private async Task<IWebClientService> LoggedIn(string userName, string password)

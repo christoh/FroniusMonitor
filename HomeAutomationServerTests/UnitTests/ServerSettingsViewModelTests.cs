@@ -36,11 +36,12 @@ public class ServerSettingsViewModelTests
 
         Assert.Equal("::", dialog.ServerIpAddress);
         Assert.Equal("1502", dialog.ServerPortText);
-        Assert.Single(dialog.Gen24Connections);
-        Assert.Equal("gen24-pw", dialog.Gen24Connections[0].Password);
-        Assert.Equal("3", dialog.ModbusMappings[0].ModbusAddressText);
-        Assert.Equal("2", dialog.ModbusMappings[0].PhaseText);
-        Assert.Equal("00:00:05", dialog.RefreshRateText);
+        Assert.Equal("gen24-pw", Assert.Single(dialog.Gen24Connections.Items).Password);
+        Assert.Same(dialog.Gen24Connections.Items[0], dialog.Gen24Connections.Selected);
+        Assert.Equal("3", dialog.ModbusMappings.Items[0].ModbusAddressText);
+        Assert.Equal("2", dialog.ModbusMappings.Items[0].PhaseText);
+        Assert.Equal("5", dialog.RefreshRateText);
+        Assert.Equal("300", dialog.ConfigRefreshRateText);
         Assert.True(dialog.HasEnergyData);
         Assert.Equal(AwattarCountry.Austria, dialog.SelectedPriceRegion!.Value);
         Assert.True(dialog.HasSolarWeb);
@@ -54,20 +55,20 @@ public class ServerSettingsViewModelTests
     {
         var dialog = Dialog();
         dialog.ServerPortText = "502";
-        dialog.Gen24Connections[0].Password = "new-pw";
-        dialog.RefreshRateText = "00:00:02";
+        dialog.Gen24Connections.Items[0].Password = "new-pw";
+        dialog.RefreshRateText = 0.5.ToString(System.Globalization.CultureInfo.CurrentCulture);
         dialog.WebServerUrlsText = "http://*:8080\nhttps://*:8443";
         dialog.EnergySurchargeText = 2.5m.ToString(System.Globalization.CultureInfo.CurrentCulture);
         dialog.HasSolarWeb = false;
 
-        dialog.AddWattPilotConnectionCommand.Execute(null);
-        dialog.SelectedWattPilotConnection!.BaseUrl = "ws://charger";
+        dialog.WattPilotConnections.AddCommand.Execute(null);
+        dialog.WattPilotConnections.Selected!.BaseUrl = "ws://charger";
 
         var dto = dialog.BuildDto();
 
         Assert.Equal((ushort)502, dto.ServerPort);
         Assert.Equal("new-pw", Assert.Single(dto.Gen24Connections).Password);
-        Assert.Equal(TimeSpan.FromSeconds(2), dto.Gen24DataCollector.RefreshRate);
+        Assert.Equal(TimeSpan.FromSeconds(0.5), dto.Gen24DataCollector.RefreshRate);
         Assert.Equal(["http://*:8080", "https://*:8443"], dto.WebServerUrls);
         Assert.Equal(2.5m, dto.EnergyData!.SurchargeCentsPerKiloWattHour);
         Assert.Null(dto.SolarWeb);
@@ -79,11 +80,45 @@ public class ServerSettingsViewModelTests
     {
         var dialog = Dialog();
 
-        dialog.RemoveGen24ConnectionCommand.Execute(null);
+        dialog.Gen24Connections.RemoveCommand.Execute(null);
 
-        Assert.Empty(dialog.Gen24Connections);
-        Assert.Null(dialog.SelectedGen24Connection);
+        Assert.Empty(dialog.Gen24Connections.Items);
+        Assert.Null(dialog.Gen24Connections.Selected);
+        Assert.False(dialog.Gen24Connections.RemoveCommand.CanExecute(null));
         Assert.Empty(dialog.BuildDto().Gen24Connections);
+    }
+
+    [Fact]
+    public void Removing_a_row_selects_the_one_that_moved_into_its_place()
+    {
+        var dialog = Dialog();
+        var rows = dialog.FritzBoxConnections;
+
+        foreach (var url in new[] { "http://a", "http://b", "http://c" })
+        {
+            rows.AddCommand.Execute(null);
+            rows.Selected!.BaseUrl = url;
+        }
+
+        rows.Selected = rows.Items[1];
+        rows.RemoveCommand.Execute(null);
+        Assert.Equal("http://c", rows.Selected!.BaseUrl);
+
+        rows.RemoveCommand.Execute(null);
+        Assert.Equal("http://a", rows.Selected!.BaseUrl);
+    }
+
+    [Fact]
+    public void A_bare_number_of_seconds_is_seconds()
+    {
+        // As a TimeSpan, which these boxes used to be read as, "5" is five days.
+        var dialog = Dialog();
+        dialog.RefreshRateText = "5";
+        dialog.ConfigRefreshRateText = "60";
+
+        Assert.Empty(dialog.CollectErrors());
+        Assert.Equal(TimeSpan.FromSeconds(5), dialog.BuildDto().Gen24DataCollector.RefreshRate);
+        Assert.Equal(TimeSpan.FromMinutes(1), dialog.BuildDto().Gen24DataCollector.ConfigRefreshRate);
     }
 
     [Fact]
@@ -91,7 +126,7 @@ public class ServerSettingsViewModelTests
     {
         var dialog = Dialog();
         dialog.ServerPortText = "70000";
-        dialog.ModbusMappings[0].PhaseText = "9";
+        dialog.ModbusMappings.Items[0].PhaseText = "9";
         dialog.RefreshRateText = "soon";
         dialog.ServerIpAddress = "not-an-ip";
 
@@ -108,11 +143,11 @@ public class ServerSettingsViewModelTests
     {
         var dialog = Dialog();
         dialog.ServerPortText = "999";
-        dialog.Gen24Connections[0].BaseUrl = "http://elsewhere";
+        dialog.Gen24Connections.Items[0].BaseUrl = "http://elsewhere";
         dialog.UndoCommand.Execute(null);
 
         Assert.Equal("1502", dialog.ServerPortText);
-        Assert.Equal("http://inverter", dialog.Gen24Connections[0].BaseUrl);
+        Assert.Equal("http://inverter", dialog.Gen24Connections.Items[0].BaseUrl);
         Assert.Empty(dialog.CollectErrors());
     }
 }

@@ -136,7 +136,13 @@ public static class ServerSettingsMapper
             : null;
     }
 
-    private static void Validate(ServerSettings dto)
+    /// <summary>
+    /// Whether the server can run with <paramref name="dto"/>, as far as that can be told without starting it.
+    /// <see cref="ApplyTo(Settings, ServerSettings)"/> asks this itself; the controller asks it first as well, so
+    /// that a write that is refused leaves the backup of the last file alone.
+    /// </summary>
+    /// <exception cref="ArgumentException">A value the server cannot run with.</exception>
+    public static void Validate(ServerSettings dto)
     {
         if (!IPAddress.TryParse(dto.ServerIpAddress.Trim(), out _))
         {

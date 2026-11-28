@@ -1882,8 +1882,8 @@
   <data name="Enabled" xml:space="preserve">
     <value>Activé</value>
   </data>
-  <data name="ConfigPollingInterval" xml:space="preserve">
-    <value>Intervalle d&apos;interrogation de la configuration</value>
+  <data name="ConfigPollingIntervalSeconds" xml:space="preserve">
+    <value>Intervalle d&apos;interrogation de la configuration (s)</value>
   </data>
   <data name="EnableGuestAccount" xml:space="preserve">
     <value>Activer le compte invité intégré</value>
@@ -1954,6 +1954,9 @@
   <data name="PollingInterval" xml:space="preserve">
     <value>Intervalle d&apos;interrogation</value>
   </data>
+  <data name="PollingIntervalSeconds" xml:space="preserve">
+    <value>Intervalle d&apos;interrogation (s)</value>
+  </data>
   <data name="ServerSettings" xml:space="preserve">
     <value>Paramètres du serveur</value>
   </data>
@@ -1971,9 +1974,6 @@
   </data>
   <data name="SunSpecClients" xml:space="preserve">
     <value>Clients SunSpec</value>
-  </data>
-  <data name="InvalidTimeSpanError" xml:space="preserve">
-    <value>{0} doit être une durée comme 0:05:00</value>
   </data>
   <data name="EnableCookieAuthentication" xml:space="preserve">
     <value>Activer l&apos;authentification par cookie (débogage)</value>

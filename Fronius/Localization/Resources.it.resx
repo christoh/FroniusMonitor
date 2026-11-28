@@ -1929,8 +1929,8 @@
   <data name="ModbusAddress" xml:space="preserve">
     <value>Indirizzo Modbus</value>
   </data>
-  <data name="ConfigPollingInterval" xml:space="preserve">
-    <value>Intervallo di interrogazione della configurazione</value>
+  <data name="ConfigPollingIntervalSeconds" xml:space="preserve">
+    <value>Intervallo di interrogazione della configurazione (s)</value>
   </data>
   <data name="ModbusServerPort" xml:space="preserve">
     <value>Porta del server Modbus</value>
@@ -2022,9 +2022,6 @@
   <data name="PostalCode" xml:space="preserve">
     <value>Codice postale</value>
   </data>
-  <data name="InvalidTimeSpanError" xml:space="preserve">
-    <value>{0} deve essere un intervallo come 0:05:00</value>
-  </data>
   <data name="ServerSettingsInvalidPhase" xml:space="preserve">
     <value>L&apos;assegnazione per {0} indica la fase {1}; una fase è 1, 2 o 3</value>
   </data>
@@ -2048,6 +2045,9 @@
   </data>
   <data name="PollingInterval" xml:space="preserve">
     <value>Intervallo di interrogazione</value>
+  </data>
+  <data name="PollingIntervalSeconds" xml:space="preserve">
+    <value>Intervallo di interrogazione (s)</value>
   </data>
   <data name="VerifyDelay" xml:space="preserve">
     <value>Attesa prima della verifica (s)</value>

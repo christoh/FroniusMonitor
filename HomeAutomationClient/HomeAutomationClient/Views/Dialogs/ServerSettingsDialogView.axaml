@@ -39,15 +39,12 @@
 		<Style Selector="CheckBox.Wrap">
 			<Setter Property="Margin" Value="0,0,0,2" />
 		</Style>
-		<Style Selector="ListBox.Rows">
-			<Setter Property="MinHeight" Value="72" />
-			<Setter Property="MaxHeight" Value="160" />
-		</Style>
 	</v:DialogView.Styles>
 
 	<v:DialogView.Resources>
 		<!-- The one editor every connection in this dialog is shown through: the three connection lists and the
-		     connections the Toshiba, Solar.web and watchdog sections are. -->
+		     connections the Toshiba, Solar.web and watchdog sections are. The lists themselves are each an
+		     EditableListEditor, which shows the selected row through the template it is given. -->
 		<DataTemplate x:Key="WebConnectionEditor" x:DataType="dialogs:WebConnectionItemViewModel">
 			<Grid RowDefinitions="Auto,Auto,Auto,Auto" ColumnDefinitions="Auto,*">
 				<TextBlock Grid.Row="0" Grid.Column="0" Classes="Caption" Text="{x:Static p:Resources.Url}" />
@@ -135,21 +132,14 @@
 			<TabItem Header="{x:Static p:Resources.Inverters}">
 				<ScrollViewer>
 					<StackPanel Margin="8">
-						<Grid ColumnDefinitions="*,Auto">
-							<ListBox Grid.Column="0" Classes="Rows" ItemsSource="{Binding Gen24Connections}" SelectedItem="{Binding SelectedGen24Connection, Mode=TwoWay}" />
-							<StackPanel Grid.Column="1" Margin="8,0,0,0" Spacing="4">
-								<Button Content="{x:Static p:Resources.Add}" Command="{Binding AddGen24ConnectionCommand}" />
-								<Button Content="{x:Static p:Resources.Delete}" Command="{Binding RemoveGen24ConnectionCommand}" />
-							</StackPanel>
-						</Grid>
-						<ContentControl Margin="0,8,0,0" Content="{Binding SelectedGen24Connection}" ContentTemplate="{StaticResource WebConnectionEditor}" />
+						<c:EditableListEditor Rows="{Binding Gen24Connections}" EditorTemplate="{StaticResource WebConnectionEditor}" />
 
 						<HeaderedContentControl Classes="GroupBox" Margin="0,8,0,0" Header="{x:Static p:Resources.PollingInterval}">
 							<Grid Margin="8" RowDefinitions="Auto,Auto,Auto" ColumnDefinitions="Auto,*">
-								<TextBlock Grid.Row="0" Grid.Column="0" Classes="Caption" Text="{x:Static p:Resources.PollingInterval}" />
+								<TextBlock Grid.Row="0" Grid.Column="0" Classes="Caption" Text="{x:Static p:Resources.PollingIntervalSeconds}" />
 								<TextBox Grid.Row="0" Grid.Column="1" Classes="Short" Text="{Binding RefreshRateText, UpdateSourceTrigger=PropertyChanged, Mode=TwoWay}" />
 
-								<TextBlock Grid.Row="1" Grid.Column="0" Classes="Caption" Text="{x:Static p:Resources.ConfigPollingInterval}" />
+								<TextBlock Grid.Row="1" Grid.Column="0" Classes="Caption" Text="{x:Static p:Resources.ConfigPollingIntervalSeconds}" />
 								<TextBox Grid.Row="1" Grid.Column="1" Classes="Short" Text="{Binding ConfigRefreshRateText, UpdateSourceTrigger=PropertyChanged, Mode=TwoWay}" />
 
 								<TextBlock Grid.Row="2" Grid.Column="0" Classes="Caption" Text="{x:Static p:Resources.LogDirectory}" />
@@ -163,14 +153,7 @@
 			<TabItem Header="{x:Static p:Resources.FritzBoxHeader}">
 				<ScrollViewer>
 					<StackPanel Margin="8">
-						<Grid ColumnDefinitions="*,Auto">
-							<ListBox Grid.Column="0" Classes="Rows" ItemsSource="{Binding FritzBoxConnections}" SelectedItem="{Binding SelectedFritzBoxConnection, Mode=TwoWay}" />
-							<StackPanel Grid.Column="1" Margin="8,0,0,0" Spacing="4">
-								<Button Content="{x:Static p:Resources.Add}" Command="{Binding AddFritzBoxConnectionCommand}" />
-								<Button Content="{x:Static p:Resources.Delete}" Command="{Binding RemoveFritzBoxConnectionCommand}" />
-							</StackPanel>
-						</Grid>
-						<ContentControl Margin="0,8,0,0" Content="{Binding SelectedFritzBoxConnection}" ContentTemplate="{StaticResource WebConnectionEditor}" />
+						<c:EditableListEditor Rows="{Binding FritzBoxConnections}" EditorTemplate="{StaticResource WebConnectionEditor}" />
 					</StackPanel>
 				</ScrollViewer>
 			</TabItem>
@@ -178,14 +161,7 @@
 			<TabItem Header="{x:Static p:Resources.WattPilotHeader}">
 				<ScrollViewer>
 					<StackPanel Margin="8">
-						<Grid ColumnDefinitions="*,Auto">
-							<ListBox Grid.Column="0" Classes="Rows" ItemsSource="{Binding WattPilotConnections}" SelectedItem="{Binding SelectedWattPilotConnection, Mode=TwoWay}" />
-							<StackPanel Grid.Column="1" Margin="8,0,0,0" Spacing="4">
-								<Button Content="{x:Static p:Resources.Add}" Command="{Binding AddWattPilotConnectionCommand}" />
-								<Button Content="{x:Static p:Resources.Delete}" Command="{Binding RemoveWattPilotConnectionCommand}" />
-							</StackPanel>
-						</Grid>
-						<ContentControl Margin="0,8,0,0" Content="{Binding SelectedWattPilotConnection}" ContentTemplate="{StaticResource WebConnectionEditor}" />
+						<c:EditableListEditor Rows="{Binding WattPilotConnections}" EditorTemplate="{StaticResource WebConnectionEditor}" />
 					</StackPanel>
 				</ScrollViewer>
 			</TabItem>
@@ -194,29 +170,11 @@
 				<ScrollViewer>
 					<StackPanel Margin="8">
 						<HeaderedContentControl Classes="GroupBox" Header="{x:Static p:Resources.ModbusMappings}">
-							<StackPanel Margin="8">
-								<Grid ColumnDefinitions="*,Auto">
-									<ListBox Grid.Column="0" Classes="Rows" ItemsSource="{Binding ModbusMappings}" SelectedItem="{Binding SelectedModbusMapping, Mode=TwoWay}" />
-									<StackPanel Grid.Column="1" Margin="8,0,0,0" Spacing="4">
-										<Button Content="{x:Static p:Resources.Add}" Command="{Binding AddModbusMappingCommand}" />
-										<Button Content="{x:Static p:Resources.Delete}" Command="{Binding RemoveModbusMappingCommand}" />
-									</StackPanel>
-								</Grid>
-								<ContentControl Margin="0,8,0,0" Content="{Binding SelectedModbusMapping}" ContentTemplate="{StaticResource ModbusMappingEditor}" />
-							</StackPanel>
+							<c:EditableListEditor Margin="8" Rows="{Binding ModbusMappings}" EditorTemplate="{StaticResource ModbusMappingEditor}" />
 						</HeaderedContentControl>
 
 						<HeaderedContentControl Classes="GroupBox" Header="{x:Static p:Resources.SunSpecClients}">
-							<StackPanel Margin="8">
-								<Grid ColumnDefinitions="*,Auto">
-									<ListBox Grid.Column="0" Classes="Rows" ItemsSource="{Binding SunSpecClients}" SelectedItem="{Binding SelectedSunSpecClient, Mode=TwoWay}" />
-									<StackPanel Grid.Column="1" Margin="8,0,0,0" Spacing="4">
-										<Button Content="{x:Static p:Resources.Add}" Command="{Binding AddSunSpecClientCommand}" />
-										<Button Content="{x:Static p:Resources.Delete}" Command="{Binding RemoveSunSpecClientCommand}" />
-									</StackPanel>
-								</Grid>
-								<ContentControl Margin="0,8,0,0" Content="{Binding SelectedSunSpecClient}" ContentTemplate="{StaticResource SunSpecClientEditor}" />
-							</StackPanel>
+							<c:EditableListEditor Margin="8" Rows="{Binding SunSpecClients}" EditorTemplate="{StaticResource SunSpecClientEditor}" />
 						</HeaderedContentControl>
 					</StackPanel>
 				</ScrollViewer>

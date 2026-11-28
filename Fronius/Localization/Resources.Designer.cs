@@ -5856,11 +5856,20 @@ namespace De.Hochstaetter.Fronius.Localization {
         }
 
         /// <summary>
-        ///   Looks up a localized string similar to Configuration polling interval.
+        ///   Looks up a localized string similar to Polling interval (s).
         /// </summary>
-        public static string ConfigPollingInterval {
+        public static string PollingIntervalSeconds {
             get {
-                return ResourceManager.GetString("ConfigPollingInterval", resourceCulture);
+                return ResourceManager.GetString("PollingIntervalSeconds", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Configuration polling interval (s).
+        /// </summary>
+        public static string ConfigPollingIntervalSeconds {
+            get {
+                return ResourceManager.GetString("ConfigPollingIntervalSeconds", resourceCulture);
             }
         }
 
@@ -6122,15 +6131,6 @@ namespace De.Hochstaetter.Fronius.Localization {
         public static string RequestTimeout {
             get {
                 return ResourceManager.GetString("RequestTimeout", resourceCulture);
-            }
-        }
-
-        /// <summary>
-        ///   Looks up a localized string similar to {0} must be a time span like 0:05:00.
-        /// </summary>
-        public static string InvalidTimeSpanError {
-            get {
-                return ResourceManager.GetString("InvalidTimeSpanError", resourceCulture);
             }
         }
 

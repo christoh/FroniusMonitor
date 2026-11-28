@@ -38,6 +38,11 @@ public class SettingsController(Settings settings, ILogger<SettingsController> l
     /// the users, and the Toshiba session while its section stays - keeps the value the server holds; see
     /// <see cref="ServerSettingsMapper"/>.
     /// </summary>
+    /// <remarks>
+    /// The file as it was is copied to <c>Settings.xml.bak</c> first - see <see cref="Settings.BackUp"/> for where
+    /// that is. A write that cannot keep that copy changes nothing: it is the way back from a file the server does
+    /// not start with, or cannot be reached with, and the validation cannot rule all of those out.
+    /// </remarks>
     [HttpPut]
     [ApiAuthorize(Roles = nameof(Roles.Administrator))]
     [ProducesResponseType<bool>(StatusCodes.Status200OK)]
@@ -45,6 +50,7 @@ public class SettingsController(Settings settings, ILogger<SettingsController> l
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status422UnprocessableEntity)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status500InternalServerError)]
     public async Task<IActionResult> SetSettings([FromBody] ServerSettings dto)
     {
         if (logger.IsEnabled(LogLevel.Warning))
@@ -54,7 +60,7 @@ public class SettingsController(Settings settings, ILogger<SettingsController> l
 
         try
         {
-            ServerSettingsMapper.ApplyTo(settings, dto);
+            ServerSettingsMapper.Validate(dto);
         }
         catch (ArgumentException ex)
         {
@@ -66,6 +72,26 @@ public class SettingsController(Settings settings, ILogger<SettingsController> l
             return UnprocessableEntity(Helpers.GetProblemDetails(Loc.CannotSaveServerSettings, ex.Message));
         }
 
+        try
+        {
+            var backup = await Settings.BackUpAsync(SqliteStoreBase.HistoryDirectory).ConfigureAwait(false);
+
+            if (backup != null && logger.IsEnabled(LogLevel.Information))
+            {
+                logger.LogInformation("The previous server settings were copied to {FileName}", backup);
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            if (logger.IsEnabled(LogLevel.Error))
+            {
+                logger.LogError(ex, "Server settings were not saved: the previous file could not be copied to a backup");
+            }
+
+            return StatusCode(StatusCodes.Status500InternalServerError, Helpers.GetProblemDetails(Loc.CannotSaveServerSettings, ex.Message));
+        }
+
+        ServerSettingsMapper.ApplyTo(settings, dto);
         await settings.SaveAsync().ConfigureAwait(false);
         return Ok(true);
     }

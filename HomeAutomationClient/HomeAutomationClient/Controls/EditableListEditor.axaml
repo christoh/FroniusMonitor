@@ -1,0 +1,24 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:p="clr-namespace:De.Hochstaetter.Fronius.Localization;assembly=Fronius"
+             xmlns:c="clr-namespace:De.Hochstaetter.HomeAutomationClient.Controls"
+             xmlns:vm="clr-namespace:De.Hochstaetter.HomeAutomationClient.ViewModels.Dialogs"
+             x:Class="De.Hochstaetter.HomeAutomationClient.Controls.EditableListEditor">
+	<!-- The rows of an EditableList, Add and Delete beside them, and the selected row under them in EditorTemplate.
+	     The list is handed in through Rows rather than as the DataContext, so that IsEnabled and the like on this
+	     control still bind against the view model that owns the list.
+	     Each row is shown by its DisplayName, bound rather than read through ToString: the default template reads
+	     ToString once, when the row arrives, and a row would keep the URL it was added with however much of a new
+	     one was typed into the editor. -->
+	<StackPanel DataContext="{Binding $parent[c:EditableListEditor].Rows}" x:DataType="vm:IEditableList">
+		<Grid ColumnDefinitions="*,Auto">
+			<ListBox Grid.Column="0" MinHeight="72" MaxHeight="160" ItemsSource="{Binding Items}"
+			         SelectedItem="{Binding Selected, Mode=TwoWay}" DisplayMemberBinding="{Binding DisplayName}" />
+			<StackPanel Grid.Column="1" Margin="8,0,0,0" Spacing="4">
+				<Button Content="{x:Static p:Resources.Add}" Command="{Binding AddCommand}" />
+				<Button Content="{x:Static p:Resources.Delete}" Command="{Binding RemoveCommand}" />
+			</StackPanel>
+		</Grid>
+		<ContentControl Margin="0,8,0,0" Content="{Binding Selected}" ContentTemplate="{Binding $parent[c:EditableListEditor].EditorTemplate}" />
+	</StackPanel>
+</UserControl>

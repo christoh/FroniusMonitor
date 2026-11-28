@@ -5,7 +5,7 @@ namespace De.Hochstaetter.HomeAutomationClient.ViewModels.Dialogs;
 /// server's <c>Settings.xml</c> hold the same shape, so they share this one row and the one editor the view has
 /// for it, rather than carrying a copy each.
 /// </summary>
-public sealed partial class WebConnectionItemViewModel : ViewModelBase
+public sealed partial class WebConnectionItemViewModel : ViewModelBase, IHaveDisplayName
 {
     [ObservableProperty, NotifyPropertyChangedFor(nameof(DisplayName))]
     public partial string BaseUrl { get; set; } = string.Empty;

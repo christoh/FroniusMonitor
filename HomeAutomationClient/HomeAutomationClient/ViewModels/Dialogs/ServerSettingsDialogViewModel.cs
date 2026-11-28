@@ -1,4 +1,3 @@
-using System.Collections.ObjectModel;
 using De.Hochstaetter.Fronius.Models;
 using De.Hochstaetter.Fronius.Models.Charging;
 
@@ -20,8 +19,8 @@ namespace De.Hochstaetter.HomeAutomationClient.ViewModels.Dialogs;
 /// Every number is edited as a <see cref="string"/> of this view model's own, filled at load and at Undo and read
 /// back at Apply: a text box never binds to a number (see
 /// <c>.claude/rules/ViewModelsForInteractionLogic.md</c>). The two polling intervals are <see cref="TimeSpan"/>s
-/// and follow the same rule; no attribute speaks that shape, so they are read by hand at Apply and named in the
-/// same list of errors as everything else.
+/// on the server and are typed here as seconds, decimals allowed, under the same rules as every other number. They
+/// used to be typed as a <see cref="TimeSpan"/>, and a bare "5" reads as five <em>days</em> in that shape.
 /// </para>
 /// </remarks>
 public sealed partial class ServerSettingsDialogViewModel(DialogParameters parameters) : DialogBase<DialogParameters, bool, ServerSettingsDialogView>(parameters)
@@ -65,40 +64,28 @@ public sealed partial class ServerSettingsDialogViewModel(DialogParameters param
     [ObservableProperty]
     public partial bool EnableCookieAuthentication { get; set; }
 
-    // The connections. One row type and one editor for all three lists.
+    // The lists. One row type and one editor for all three lists of connections; what a list differs in is the
+    // type of row and what a new one starts as.
 
-    public ObservableCollection<WebConnectionItemViewModel> Gen24Connections { get; } = [];
+    public EditableList<WebConnectionItemViewModel> Gen24Connections { get; } = new(() => new WebConnectionItemViewModel { BaseUrl = "http://" });
 
-    public ObservableCollection<WebConnectionItemViewModel> FritzBoxConnections { get; } = [];
+    public EditableList<WebConnectionItemViewModel> FritzBoxConnections { get; } = new(() => new WebConnectionItemViewModel { BaseUrl = "http://" });
 
-    public ObservableCollection<WebConnectionItemViewModel> WattPilotConnections { get; } = [];
+    public EditableList<WebConnectionItemViewModel> WattPilotConnections { get; } = new(() => new WebConnectionItemViewModel { BaseUrl = "ws://" });
 
-    public ObservableCollection<ModbusMappingItemViewModel> ModbusMappings { get; } = [];
+    public EditableList<ModbusMappingItemViewModel> ModbusMappings { get; } = new(() => ModbusMappingItemViewModel.From(new ModbusMappingSettings()));
 
-    public ObservableCollection<SunSpecClientItemViewModel> SunSpecClients { get; } = [];
+    public EditableList<SunSpecClientItemViewModel> SunSpecClients { get; } = new(() => SunSpecClientItemViewModel.From(new SunSpecClientSettings()));
 
-    [ObservableProperty, NotifyCanExecuteChangedFor(nameof(RemoveGen24ConnectionCommand))]
-    public partial WebConnectionItemViewModel? SelectedGen24Connection { get; set; }
+    // How the inverters are polled, in seconds.
 
-    [ObservableProperty, NotifyCanExecuteChangedFor(nameof(RemoveFritzBoxConnectionCommand))]
-    public partial WebConnectionItemViewModel? SelectedFritzBoxConnection { get; set; }
+    [ObservableProperty, NotifyDataErrorInfo]
+    [MinMaxDouble(0.1, 3600, AllowEmpty = false, PropertyDisplayNameResourceKey = nameof(Loc.PollingIntervalSeconds))]
+    public partial string? RefreshRateText { get; set; }
 
-    [ObservableProperty, NotifyCanExecuteChangedFor(nameof(RemoveWattPilotConnectionCommand))]
-    public partial WebConnectionItemViewModel? SelectedWattPilotConnection { get; set; }
-
-    [ObservableProperty, NotifyCanExecuteChangedFor(nameof(RemoveModbusMappingCommand))]
-    public partial ModbusMappingItemViewModel? SelectedModbusMapping { get; set; }
-
-    [ObservableProperty, NotifyCanExecuteChangedFor(nameof(RemoveSunSpecClientCommand))]
-    public partial SunSpecClientItemViewModel? SelectedSunSpecClient { get; set; }
-
-    // How the inverters are polled.
-
-    [ObservableProperty]
-    public partial string RefreshRateText { get; set; } = string.Empty;
-
-    [ObservableProperty]
-    public partial string ConfigRefreshRateText { get; set; } = string.Empty;
+    [ObservableProperty, NotifyDataErrorInfo]
+    [MinMaxDouble(1, 86400, AllowEmpty = false, PropertyDisplayNameResourceKey = nameof(Loc.ConfigPollingIntervalSeconds))]
+    public partial string? ConfigRefreshRateText { get; set; }
 
     [ObservableProperty]
     public partial string LogDirectory { get; set; } = string.Empty;
@@ -325,68 +312,6 @@ public sealed partial class ServerSettingsDialogViewModel(DialogParameters param
         Close();
     });
 
-    // One Add and one Remove per list, all through the two helpers below: what differs between the lists is the
-    // collection, the selected row and what a new row starts as, and nothing else.
-
-    [RelayCommand]
-    private void AddGen24Connection() => SelectedGen24Connection = AddRow(Gen24Connections, () => new WebConnectionItemViewModel { BaseUrl = "http://" });
-
-    [RelayCommand(CanExecute = nameof(HasSelectedGen24Connection))]
-    private void RemoveGen24Connection() => SelectedGen24Connection = RemoveRow(Gen24Connections, SelectedGen24Connection);
-
-    private bool HasSelectedGen24Connection => SelectedGen24Connection != null;
-
-    [RelayCommand]
-    private void AddFritzBoxConnection() => SelectedFritzBoxConnection = AddRow(FritzBoxConnections, () => new WebConnectionItemViewModel { BaseUrl = "http://" });
-
-    [RelayCommand(CanExecute = nameof(HasSelectedFritzBoxConnection))]
-    private void RemoveFritzBoxConnection() => SelectedFritzBoxConnection = RemoveRow(FritzBoxConnections, SelectedFritzBoxConnection);
-
-    private bool HasSelectedFritzBoxConnection => SelectedFritzBoxConnection != null;
-
-    [RelayCommand]
-    private void AddWattPilotConnection() => SelectedWattPilotConnection = AddRow(WattPilotConnections, () => new WebConnectionItemViewModel { BaseUrl = "ws://" });
-
-    [RelayCommand(CanExecute = nameof(HasSelectedWattPilotConnection))]
-    private void RemoveWattPilotConnection() => SelectedWattPilotConnection = RemoveRow(WattPilotConnections, SelectedWattPilotConnection);
-
-    private bool HasSelectedWattPilotConnection => SelectedWattPilotConnection != null;
-
-    [RelayCommand]
-    private void AddModbusMapping() => SelectedModbusMapping = AddRow(ModbusMappings, () => ModbusMappingItemViewModel.From(new ModbusMappingSettings()));
-
-    [RelayCommand(CanExecute = nameof(HasSelectedModbusMapping))]
-    private void RemoveModbusMapping() => SelectedModbusMapping = RemoveRow(ModbusMappings, SelectedModbusMapping);
-
-    private bool HasSelectedModbusMapping => SelectedModbusMapping != null;
-
-    [RelayCommand]
-    private void AddSunSpecClient() => SelectedSunSpecClient = AddRow(SunSpecClients, () => SunSpecClientItemViewModel.From(new SunSpecClientSettings()));
-
-    [RelayCommand(CanExecute = nameof(HasSelectedSunSpecClient))]
-    private void RemoveSunSpecClient() => SelectedSunSpecClient = RemoveRow(SunSpecClients, SelectedSunSpecClient);
-
-    private bool HasSelectedSunSpecClient => SelectedSunSpecClient != null;
-
-    private static T AddRow<T>(ObservableCollection<T> rows, Func<T> create)
-    {
-        var row = create();
-        rows.Add(row);
-        return row;
-    }
-
-    private static T? RemoveRow<T>(ObservableCollection<T> rows, T? row)
-    {
-        if (row == null)
-        {
-            return default;
-        }
-
-        var index = rows.IndexOf(row);
-        rows.Remove(row);
-        return rows.Count == 0 ? default : rows[Math.Min(index, rows.Count - 1)];
-    }
-
     /// <summary>
     /// Everything the server sent into the fields, and the baseline Undo returns to. The other half is
     /// <see cref="BuildDto"/>.
@@ -403,19 +328,14 @@ public sealed partial class ServerSettingsDialogViewModel(DialogParameters param
         EnableBasicAuthentication = settings.Authentication.EnableBasicAuthentication;
         EnableCookieAuthentication = settings.Authentication.EnableCookieAuthentication;
 
-        Fill(Gen24Connections, settings.Gen24Connections.Select(WebConnectionItemViewModel.From));
-        SelectedGen24Connection = Gen24Connections.FirstOrDefault();
-        Fill(FritzBoxConnections, settings.FritzBoxConnections.Select(WebConnectionItemViewModel.From));
-        SelectedFritzBoxConnection = FritzBoxConnections.FirstOrDefault();
-        Fill(WattPilotConnections, settings.WattPilotConnections.Select(WebConnectionItemViewModel.From));
-        SelectedWattPilotConnection = WattPilotConnections.FirstOrDefault();
-        Fill(ModbusMappings, settings.ModbusMappings.Select(ModbusMappingItemViewModel.From));
-        SelectedModbusMapping = ModbusMappings.FirstOrDefault();
-        Fill(SunSpecClients, settings.SunSpecClients.Select(SunSpecClientItemViewModel.From));
-        SelectedSunSpecClient = SunSpecClients.FirstOrDefault();
+        Gen24Connections.Load(settings.Gen24Connections.Select(WebConnectionItemViewModel.From));
+        FritzBoxConnections.Load(settings.FritzBoxConnections.Select(WebConnectionItemViewModel.From));
+        WattPilotConnections.Load(settings.WattPilotConnections.Select(WebConnectionItemViewModel.From));
+        ModbusMappings.Load(settings.ModbusMappings.Select(ModbusMappingItemViewModel.From));
+        SunSpecClients.Load(settings.SunSpecClients.Select(SunSpecClientItemViewModel.From));
 
-        RefreshRateText = FormatTimeSpan(settings.Gen24DataCollector.RefreshRate);
-        ConfigRefreshRateText = FormatTimeSpan(settings.Gen24DataCollector.ConfigRefreshRate);
+        RefreshRateText = NumericText.Of(settings.Gen24DataCollector.RefreshRate.TotalSeconds);
+        ConfigRefreshRateText = NumericText.Of(settings.Gen24DataCollector.ConfigRefreshRate.TotalSeconds);
         LogDirectory = settings.Gen24DataCollector.LogDirectory;
 
         HasToshibaHvac = settings.ToshibaHvac != null;
@@ -474,15 +394,15 @@ public sealed partial class ServerSettingsDialogViewModel(DialogParameters param
                 EnableBasicAuthentication = EnableBasicAuthentication,
                 EnableCookieAuthentication = EnableCookieAuthentication,
             },
-            Gen24Connections = [.. Gen24Connections.Select(connection => connection.ToConnection())],
-            FritzBoxConnections = [.. FritzBoxConnections.Select(connection => connection.ToConnection())],
-            WattPilotConnections = [.. WattPilotConnections.Select(connection => connection.ToConnection())],
-            ModbusMappings = [.. ModbusMappings.Select(mapping => mapping.ToMapping())],
-            SunSpecClients = [.. SunSpecClients.Select(client => client.ToClient())],
+            Gen24Connections = [.. Gen24Connections.Items.Select(connection => connection.ToConnection())],
+            FritzBoxConnections = [.. FritzBoxConnections.Items.Select(connection => connection.ToConnection())],
+            WattPilotConnections = [.. WattPilotConnections.Items.Select(connection => connection.ToConnection())],
+            ModbusMappings = [.. ModbusMappings.Items.Select(mapping => mapping.ToMapping())],
+            SunSpecClients = [.. SunSpecClients.Items.Select(client => client.ToClient())],
             Gen24DataCollector = new Gen24CollectorSettings
             {
-                RefreshRate = ParseTimeSpan(RefreshRateText),
-                ConfigRefreshRate = ParseTimeSpan(ConfigRefreshRateText),
+                RefreshRate = TimeSpan.FromSeconds(NumericText.ToNumber(RefreshRateText)!.Value),
+                ConfigRefreshRate = TimeSpan.FromSeconds(NumericText.ToNumber(ConfigRefreshRateText)!.Value),
                 LogDirectory = LogDirectory.Trim(),
             },
             ToshibaHvac = HasToshibaHvac
@@ -564,8 +484,8 @@ public sealed partial class ServerSettingsDialogViewModel(DialogParameters param
         // and the ignored ones above have to stay out by the field they belong to.
         string[] ownFields =
         [
-            nameof(ServerPortText), nameof(BearerTokenLifetimeText), nameof(ToshibaMappingRefreshText),
-            nameof(EnergySurchargeText), nameof(EnergyVatText), nameof(SolarWebRefreshText),
+            nameof(ServerPortText), nameof(BearerTokenLifetimeText), nameof(RefreshRateText), nameof(ConfigRefreshRateText),
+            nameof(ToshibaMappingRefreshText), nameof(EnergySurchargeText), nameof(EnergyVatText), nameof(SolarWebRefreshText),
             nameof(WatchdogIntervalText), nameof(WatchdogPingCountText), nameof(WatchdogPingTimeoutText),
             nameof(WatchdogSwitchOnDelayText), nameof(WatchdogVerifyDelayText), nameof(WatchdogMaximumCyclesText),
             nameof(WatchdogUnreachableWarningText), nameof(WatchdogRequestTimeoutText),
@@ -574,8 +494,8 @@ public sealed partial class ServerSettingsDialogViewModel(DialogParameters param
         List<string> errors =
         [
             .. ownFields.Where(field => !ignored.Contains(field)).SelectMany(GetErrors)
-                .Concat(ModbusMappings.SelectMany(mapping => mapping.GetErrors()))
-                .Concat(SunSpecClients.SelectMany(client => client.GetErrors()))
+                .Concat(ModbusMappings.Items.SelectMany(mapping => mapping.GetErrors()))
+                .Concat(SunSpecClients.Items.SelectMany(client => client.GetErrors()))
                 .Select(error => error.ErrorMessage)
                 .Where(message => !string.IsNullOrWhiteSpace(message))
                 .Select(message => message!)
@@ -587,29 +507,8 @@ public sealed partial class ServerSettingsDialogViewModel(DialogParameters param
             errors.Add(string.Format(CultureInfo.CurrentCulture, Loc.ServerSettingsInvalidIpAddress, ServerIpAddress));
         }
 
-        if (!TimeSpan.TryParse(RefreshRateText, CultureInfo.InvariantCulture, out var refreshRate) || refreshRate <= TimeSpan.Zero)
-        {
-            errors.Add(string.Format(CultureInfo.CurrentCulture, Loc.InvalidTimeSpanError, Loc.PollingInterval));
-        }
-
-        if (!TimeSpan.TryParse(ConfigRefreshRateText, CultureInfo.InvariantCulture, out var configRefreshRate) || configRefreshRate <= TimeSpan.Zero)
-        {
-            errors.Add(string.Format(CultureInfo.CurrentCulture, Loc.InvalidTimeSpanError, Loc.ConfigPollingInterval));
-        }
-
         return errors;
     }
-
-    private static void Fill<T>(ObservableCollection<T> rows, IEnumerable<T> items)
-    {
-        rows.Clear();
-        items.Apply(rows.Add);
-    }
-
-    private static string FormatTimeSpan(TimeSpan value) => value.ToString("c", CultureInfo.InvariantCulture);
-
-    /// <summary>Only ever called once the rules have passed, so the text is known to read as a time span.</summary>
-    private static TimeSpan ParseTimeSpan(string text) => TimeSpan.Parse(text, CultureInfo.InvariantCulture);
 
     private static string LinesOf(IEnumerable<string> lines) => string.Join(Environment.NewLine, lines);
 

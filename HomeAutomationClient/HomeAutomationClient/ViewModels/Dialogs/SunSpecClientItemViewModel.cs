@@ -4,7 +4,7 @@ namespace De.Hochstaetter.HomeAutomationClient.ViewModels.Dialogs;
 /// One SunSpec device the server polls over Modbus TCP, in the server settings dialog. The numbers are edited as
 /// text - a box never binds to a number; see <see cref="ModbusMappingItemViewModel"/>.
 /// </summary>
-public sealed partial class SunSpecClientItemViewModel : ViewModelBase
+public sealed partial class SunSpecClientItemViewModel : ViewModelBase, IHaveDisplayName
 {
     [ObservableProperty, NotifyPropertyChangedFor(nameof(DisplayName))]
     public partial string HostName { get; set; } = string.Empty;

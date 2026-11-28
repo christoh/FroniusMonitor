@@ -1908,8 +1908,8 @@
   <data name="Enabled" xml:space="preserve">
     <value>Aktiviert</value>
   </data>
-  <data name="ConfigPollingInterval" xml:space="preserve">
-    <value>Abfrageintervall der Konfiguration</value>
+  <data name="ConfigPollingIntervalSeconds" xml:space="preserve">
+    <value>Abfrageintervall der Konfiguration (s)</value>
   </data>
   <data name="EnableGuestAccount" xml:space="preserve">
     <value>Eingebautes Gastkonto aktivieren</value>
@@ -1947,9 +1947,6 @@
   <data name="IntervalSeconds" xml:space="preserve">
     <value>Prüfintervall (s)</value>
   </data>
-  <data name="InvalidTimeSpanError" xml:space="preserve">
-    <value>{0} muss eine Zeitspanne wie 0:05:00 sein</value>
-  </data>
   <data name="TrustedProxies" xml:space="preserve">
     <value>Vertrauenswürdige Proxys (einer pro Zeile)</value>
   </data>
@@ -1979,6 +1976,9 @@
   </data>
   <data name="PollingInterval" xml:space="preserve">
     <value>Abfrageintervall</value>
+  </data>
+  <data name="PollingIntervalSeconds" xml:space="preserve">
+    <value>Abfrageintervall (s)</value>
   </data>
   <data name="ServerSettings" xml:space="preserve">
     <value>Server-Einstellungen</value>

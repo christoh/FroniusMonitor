@@ -78,8 +78,8 @@ public sealed partial class MainViewModel : ViewModelBase, IPowerDisplayOptions
 
     /// <summary>
     /// The Settings menu is for users, not guests: a guest may change nothing, so every entry in it would only
-    /// earn a 403. Hidden as a whole for a guest - unlike <see cref="UserManagementEntry"/> inside it, which stays
-    /// visible to every user on purpose; see <see cref="SettingsItems"/>.
+    /// earn a 403. Hidden as a whole for a guest - unlike <see cref="SettingsMenuEntry.UserManagement"/> inside it,
+    /// which stays visible to every user on purpose; see <see cref="SettingsItems"/>.
     /// </summary>
     public bool ShowSettingsMenu => User?.Roles.SeesAllDevices() ?? false;
 
@@ -111,9 +111,11 @@ public sealed partial class MainViewModel : ViewModelBase, IPowerDisplayOptions
     public bool CanOpenDialog => !dialogPresenter.ShowsDialogsInMainView || !IsDialogVisible;
 
     /// <summary>
-    /// What the Settings menu offers: the devices with settings and the user management. Shown to every user
-    /// regardless of role, on purpose - the server's <c>IdentityController</c> is the one place that enforces who
-    /// may actually add, edit or delete a user, and hiding the entry here would only get in the way of testing that.
+    /// What the Settings menu offers: the devices with settings, the server itself and the user management - the
+    /// last two as a <see cref="SettingsMenuEntry"/> each. The user management is shown to every user regardless of
+    /// role, on purpose - the server's <c>IdentityController</c> is the one place that enforces who may actually
+    /// add, edit or delete a user, and hiding the entry here would only get in the way of testing that. The server
+    /// entry is shown the same way; <c>SettingsController</c> answers anybody but an administrator with 403.
     /// Changing your own password and logging out are not here - they are about the account that is logged in
     /// rather than a thing to configure, so they sit behind the user's own name at the right of the menu bar; see
     /// <see cref="ChangePassword"/> and <see cref="Logout"/>.
@@ -123,7 +125,7 @@ public sealed partial class MainViewModel : ViewModelBase, IPowerDisplayOptions
     /// when <see cref="User"/> is set - which is before the devices are known - and so again once
     /// <see cref="Initialize"/> has started the <see cref="UpdateService"/>.
     /// </remarks>
-    public IReadOnlyList<object> SettingsItems => [.. UpdateService.DevicesWithSettings, ServerSettingsEntry.Instance, UserManagementEntry.Instance];
+    public IReadOnlyList<object> SettingsItems => [.. UpdateService.DevicesWithSettings, SettingsMenuEntry.Server, SettingsMenuEntry.UserManagement];
 
     /// <summary>
     /// The application resource the gauges of the detail views read <see cref="ColorAllTicks"/> from; see
@@ -302,13 +304,13 @@ public sealed partial class MainViewModel : ViewModelBase, IPowerDisplayOptions
     [RelayCommand(AllowConcurrentExecutions = true, CanExecute = nameof(CanOpenDialog))]
     private Task Settings(object parameter) => TaskExceptionHandler(async () =>
     {
-        if (parameter is UserManagementEntry)
+        if (parameter == SettingsMenuEntry.UserManagement)
         {
             await new UserManagementViewModel(new DialogParameters { Title = Loc.UserManagement }).ShowDialogAsync().ConfigureAwait(false);
             return;
         }
 
-        if (parameter is ServerSettingsEntry)
+        if (parameter == SettingsMenuEntry.Server)
         {
             await new ServerSettingsDialogViewModel(new DialogParameters { Title = Loc.ServerSettings }).ShowDialogAsync().ConfigureAwait(false);
             return;

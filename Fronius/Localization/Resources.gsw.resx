@@ -1917,8 +1917,8 @@
   <data name="Enabled" xml:space="preserve">
     <value>Aktiviert</value>
   </data>
-  <data name="ConfigPollingInterval" xml:space="preserve">
-    <value>Abfragintervall vo de Konfiguration</value>
+  <data name="ConfigPollingIntervalSeconds" xml:space="preserve">
+    <value>Abfragintervall vo de Konfiguration (s)</value>
   </data>
   <data name="EnableGuestAccount" xml:space="preserve">
     <value>Iibouts Gaschtkonto aktiviere</value>
@@ -1956,9 +1956,6 @@
   <data name="IntervalSeconds" xml:space="preserve">
     <value>Prüefintervall (s)</value>
   </data>
-  <data name="InvalidTimeSpanError" xml:space="preserve">
-    <value>{0} mues e Ziitspanne wie 0:05:00 si</value>
-  </data>
   <data name="TrustedProxies" xml:space="preserve">
     <value>Vertroueswürdige Proxys (eine pro Ziile)</value>
   </data>
@@ -1988,6 +1985,9 @@
   </data>
   <data name="PollingInterval" xml:space="preserve">
     <value>Abfragintervall</value>
+  </data>
+  <data name="PollingIntervalSeconds" xml:space="preserve">
+    <value>Abfragintervall (s)</value>
   </data>
   <data name="ServerSettings" xml:space="preserve">
     <value>Server-Iistellige</value>

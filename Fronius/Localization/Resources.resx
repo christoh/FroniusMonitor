@@ -2049,8 +2049,11 @@
   <data name="PollingInterval" xml:space="preserve">
     <value>Polling interval</value>
   </data>
-  <data name="ConfigPollingInterval" xml:space="preserve">
-    <value>Configuration polling interval</value>
+  <data name="PollingIntervalSeconds" xml:space="preserve">
+    <value>Polling interval (s)</value>
+  </data>
+  <data name="ConfigPollingIntervalSeconds" xml:space="preserve">
+    <value>Configuration polling interval (s)</value>
   </data>
   <data name="LogDirectory" xml:space="preserve">
     <value>Log directory</value>
@@ -2138,9 +2141,6 @@
   </data>
   <data name="RequestTimeout" xml:space="preserve">
     <value>Request timeout (s)</value>
-  </data>
-  <data name="InvalidTimeSpanError" xml:space="preserve">
-    <value>{0} must be a time span like 0:05:00</value>
   </data>
   <data name="ServerSettingsInvalidIpAddress" xml:space="preserve">
     <value>&apos;{0}&apos; is not an IP address the Modbus server can listen on</value>
