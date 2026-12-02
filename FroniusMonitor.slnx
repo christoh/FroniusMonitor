@@ -59,6 +59,7 @@
   </Folder>
   <Folder Name="/Solution Items/Plans/">
     <File Path=".claude/plans/FritzBoxUsp-plan.md" />
+    <File Path=".claude/plans/SolarWebConsumers-plan.md" />
   </Folder>
   <Folder Name="/Solution Items/Rules/">
     <File Path=".claude/rules/PortingFroniusMonitor.md" />
