@@ -37,8 +37,15 @@ public partial class ChildWindow : Window
     private double requestedWidth = double.NaN;
     private double requestedHeight = double.NaN;
 
+    /// <summary>The size the window opens at, the bars included; <see cref="double.NaN"/> where the content decides.</summary>
     private double initialWidth = double.NaN;
     private double initialHeight = double.NaN;
+
+    /// <summary>
+    /// Set in <see cref="OnOpened"/>. Until then, switching the bars on or off redoes the initial height, which counts
+    /// them; from then on the height is the user's and nothing here changes it for the bars.
+    /// </summary>
+    private bool isOpened;
 
     /// <summary>What the window shows: a dialog body or a detail page.</summary>
     public object? HostedContent
@@ -56,14 +63,15 @@ public partial class ChildWindow : Window
 
     /// <summary>
     /// Whether the window shows the menu bar of the app at the top and its display switches at the bottom, as
-    /// <c>MainView</c> does. Off by default: a message box or a form that configures something has no use for them.
-    /// <see cref="Services.Presentation.WindowPresenter"/> turns it on for every page window, and a dialog asks
-    /// for it through <see cref="Models.Dialogs.DialogParameters.ShowsMenuBarAndSwitches"/>.
+    /// <c>MainView</c> does. Off by default, and off for every dialog: a message box, a form that configures
+    /// something and the two charts have no use for them. <see cref="Services.Presentation.WindowPresenter"/> turns
+    /// it on for every page window, and for nothing else.
     /// </summary>
     /// <remarks>
     /// Set before the window is shown. The two controls are built the first time this is true and the window is
-    /// laid out, so a window that never asks never builds them. While the window is resizable, the height they take
-    /// is added to its minimum height - see <see cref="UpdateMinimumHeight"/>.
+    /// laid out - or measured for its initial height, see <see cref="SetInitialSize"/> - so a window that never asks
+    /// never builds them. While the window is resizable, the height they take is added to its minimum height - see
+    /// <see cref="UpdateMinimumHeight"/>.
     /// </remarks>
     public bool ShowsMenuBarAndSwitches
     {
@@ -164,7 +172,7 @@ public partial class ChildWindow : Window
     /// The body's minimum alone is not enough where the bars are shown. A window that may get that small leaves the
     /// body less than its minimum, and Avalonia then arranges the body taller than its row and centred on it - the
     /// chart dialogs' bodies, with a minimum of 320, ended up at a negative y over the menu bar, which could no longer
-    /// be clicked.
+    /// be clicked, in the few hours of 2026-12-02 when they had the bars. Today only page windows have them.
     /// </para>
     /// <para>
     /// Read from what the bars take on screen rather than from a number: they are built only once they are first laid
@@ -194,26 +202,38 @@ public partial class ChildWindow : Window
         else if (change.Property == ShowsMenuBarAndSwitchesProperty)
         {
             UpdateMinimumHeight();
+
+            // The initial height counts the bars, so it follows them if they are switched after SetInitialSize - but
+            // only until the window is up. After that the height is the user's.
+            if (!isOpened)
+            {
+                ApplyInitialSize();
+            }
         }
     }
 
     /// <summary>
-    /// Gives the window a size to open at instead of the size of what is on it. <see cref="double.NaN"/> for a
+    /// Gives the window a size to open at - the size of its body, with the bars on top where it shows them - instead
+    /// of the size of what is on it. <see cref="double.NaN"/> for a
     /// dimension leaves that one to the content - or to the explicit size the body declares, while the window is
     /// resizable and that size is lifted off the body - which is what every window did before this existed; the
     /// two are independent, so a fixed width with a content driven height is a valid combination.
     /// </summary>
     /// <remarks>
     /// <para>
-    /// The size is the size of the <b>window</b>, not of the body. Where <see cref="ShowsMenuBarAndSwitches"/> is on,
-    /// the menu bar and the switches take their height out of it, so the body gets that much less; a dimension left
-    /// to the content simply grows by it instead. Nothing compensates for that on purpose: the sizes the views
-    /// declare were measured by looking at the window, and that is how they are adjusted.
+    /// The size is the size of the <b>body</b> - the page or the dialog - not of the window. Where
+    /// <see cref="ShowsMenuBarAndSwitches"/> is on, the window opens taller by exactly the height the menu bar and
+    /// the switches take at the width it opens with, so the body gets all of the height it asked for (since
+    /// 2026-12-02; before, the bars took about 64 out of it and the detail pages opened with a scroll bar they had
+    /// been sized not to have). The width is the window's and the body's alike, the bars take none of it. A
+    /// dimension left to the content grows by the bars without help, because the bars are part of what the window
+    /// is sized to.
     /// </para>
     /// <para>
-    /// Call it after <see cref="LimitToScreen"/> and before the window is shown: the requested size is cut down
-    /// to the same maximum, because a view that asks for more than the screen has would otherwise open with its
-    /// bottom and its right edge past the edge of it. What the user does with the window afterwards is untouched.
+    /// Call it after <see cref="LimitToScreen"/> and before the window is shown: the window's size, the bars
+    /// included, is cut down to the same maximum, because a view that asks for more than the screen has would
+    /// otherwise open with its bottom and its right edge past the edge of it. The body then gets what is left. What
+    /// the user does with the window afterwards is untouched.
     /// </para>
     /// </remarks>
     public void SetInitialSize(double width, double height)
@@ -231,7 +251,8 @@ public partial class ChildWindow : Window
     private void ApplyInitialSize()
     {
         initialWidth = Requested(double.IsNaN(requestedWidth) ? contentWidth : requestedWidth, MaxWidth);
-        initialHeight = Requested(double.IsNaN(requestedHeight) ? contentHeight : requestedHeight, MaxHeight);
+        var bodyHeight = Requested(double.IsNaN(requestedHeight) ? contentHeight : requestedHeight, double.PositiveInfinity);
+        initialHeight = double.IsNaN(bodyHeight) ? double.NaN : Math.Min(bodyHeight + BarsHeightAt(double.IsNaN(initialWidth) ? MaxWidth : initialWidth), MaxHeight);
 
         if (!double.IsNaN(initialWidth))
         {
@@ -248,6 +269,57 @@ public partial class ChildWindow : Window
         // Zero, a negative number and an infinity are not sizes. They count as "not asked for" rather than as an
         // error: this is one number in the XAML of a view, and there is nobody to report it to from here.
         static double Requested(double requested, double maximum) => double.IsFinite(requested) && requested > 0 ? Math.Min(requested, maximum) : double.NaN;
+    }
+
+    /// <summary>
+    /// The height the menu bar and the switches take in a window this wide, or zero where the window does not show
+    /// them. Measured, not a number: the menu bar is as tall as its font and theme make it, and the switches wrap
+    /// into a second row where the window is too narrow for one - the battery page opens 680 wide, and the German
+    /// labels do not fit into that.
+    /// </summary>
+    /// <param name="width">
+    /// The width the window opens with. For a width left to the content this is the window's maximum, which gives
+    /// the same rows: the window ends up at least as wide as the switches want to be at that width, and a wrap panel
+    /// given at least the width of its widest row breaks its rows where it did when it was measured.
+    /// </param>
+    /// <remarks>
+    /// <para>
+    /// <b>Why it is measured here, before the window is shown, and how.</b> The bars are built lazily, by the first
+    /// layout pass, so the height they take is not known until then. Three ways to get it were weighed:
+    /// </para>
+    /// <list type="bullet">
+    /// <item>Correcting the height after the first layout, when the bars report their size: the window would open
+    /// short and then grow on screen, and a correction that comes late can land on a window the user has already
+    /// started to resize.</item>
+    /// <item>Letting the window size its height to its content for the first pass, with the body's row pinned to the
+    /// requested height: exact, but the window's height would then be content-sized, which Avalonia measures against
+    /// the platform's limit for auto-sized windows (the working area) - so a page that lifts the screen cap
+    /// (<see cref="InitialWindowSize.LimitHeightToScreenProperty"/>) and asks for a number could no longer get it -
+    /// and the pinned row would have to be released again after opening.</item>
+    /// <item>Measuring the two panels here, at the width the window will have, and adding that to the explicit
+    /// height. This is the one chosen: the height is final before <c>Show</c>, so the window appears at it and
+    /// nothing moves, and an explicit height stays an explicit height with every rule above unchanged. Measuring
+    /// builds the bars a moment earlier than the layout would have, which costs nothing - a window that shows them
+    /// lays them out right after.</item>
+    /// </list>
+    /// <para>
+    /// Measured on the two panels, which are what the window's grid lays out, and with the constraint the grid gives
+    /// them - the window's width, any height - so the layout pass that follows finds the measure valid and arranges
+    /// them at exactly this height. The flag is read rather than the panels'
+    /// <c>IsVisible</c>, whose binding may not have run yet on a window that has not been shown.
+    /// </para>
+    /// </remarks>
+    private double BarsHeightAt(double width)
+    {
+        if (!ShowsMenuBarAndSwitches)
+        {
+            return 0;
+        }
+
+        var available = new Size(width, double.PositiveInfinity);
+        MenuBarPanel.Measure(available);
+        SwitchesPanel.Measure(available);
+        return MenuBarPanel.DesiredSize.Height + SwitchesPanel.DesiredSize.Height;
     }
 
     /// <summary>
@@ -272,6 +344,7 @@ public partial class ChildWindow : Window
 
     protected override void OnOpened(EventArgs e)
     {
+        isOpened = true;
         base.OnOpened(e);
 
         // Lifted once the window is up: it was only there to keep the window from opening bigger than the screen,

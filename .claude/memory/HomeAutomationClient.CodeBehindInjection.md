@@ -38,8 +38,8 @@ is handed its view model and inherits the start from `DialogView` (see [[DialogS
 
 **A control that shows part of a singleton somebody else starts uses `ShareViewModel<T>()`** (same file, since
 2026-12-02): it resolves `T` and sets it as the control's own `DataContext`, and does **not** call `Initialize`.
-`AppMenuBar` and `DisplaySwitches` are the two. They show `MainViewModel` in `MainView` and in every desktop window
-that has the bars, and `MainViewModel.Initialize` is the login - `UseViewModel` would log in once more for each
+`AppMenuBar` and `DisplaySwitches` are the two. They show `MainViewModel` in `MainView` and in every desktop page
+window, and `MainViewModel.Initialize` is the login - `UseViewModel` would log in once more for each
 window. `MainView` keeps starting it. They set the data context themselves rather than inheriting it because in a
 `ChildWindow` the inherited one is the window; without a container it is set to null, not left to inherit. The call
 is made once, in the protected constructor of their common base `Controls/MainViewModelControl` (abstract, the root

@@ -22,15 +22,18 @@ namespace De.Hochstaetter.HomeAutomationClient.Services.Presentation;
 /// </para>
 /// <para>
 /// A page window has the menu bar and the switches of <c>MainView</c> above and below the page, so that every
-/// view of the app can be worked from without going back to the main window. A dialog window has them only where
-/// the dialog asks (<see cref="DialogParameters.ShowsMenuBarAndSwitches"/>): the charts do, the forms and the
-/// message boxes do not.
+/// view of the app can be worked from without going back to the main window. A dialog window never has them -
+/// not the forms, not the message boxes, and not the two charts either, which the user tried with the bars and
+/// wanted without (2026-12-02).
 /// </para>
 /// </remarks>
 public sealed class WindowPresenter : IDialogPresenter, IPagePresenter
 {
-    /// <summary>How much of the screen a window may take when it opens; it can be maximized afterwards.</summary>
-    private const double MaximumFractionOfScreen = 0.9;
+    /// <summary>
+    /// How much of the screen a window may take when it opens; it can be maximized afterwards. Internal for the
+    /// tests, which check that a page window with the bars still opens exactly at this cap.
+    /// </summary>
+    internal const double MaximumFractionOfScreen = 0.9;
 
     /// <summary>How far each further page window is offset, so two of them are not exactly on top of each other.</summary>
     private const int CascadeStep = 32;
@@ -129,7 +132,8 @@ public sealed class WindowPresenter : IDialogPresenter, IPagePresenter
         window.LimitToScreen(MaximumFractionOfScreen, InitialWindowSize.GetLimitHeightToScreen(page));
 
         // What the page asks for in its own XAML, if it asks at all; NaN for either dimension leaves that one to
-        // the content. Read here and not in the window, because a window has no idea that what is on it is a
+        // the content. The size of the page: the window opens taller by the bars, which ShowsMenuBarAndSwitches has
+        // turned on above. Read here and not in the window, because a window has no idea that what is on it is a
         // page - it is the presenter that puts the two together. After LimitToScreen, which is the cap it obeys.
         window.SetInitialSize(InitialWindowSize.GetWidth(page), InitialWindowSize.GetHeight(page));
 
@@ -212,7 +216,6 @@ internal sealed class WindowDialogPresentation : IDialogPresentation
         this.key = key;
 
         window.Title = parameters.Title;
-        window.ShowsMenuBarAndSwitches = parameters.ShowsMenuBarAndSwitches;
         window.Classes.Add("Dialog");
         // Only a modal window has an owner to be centered on; CenterOwner without one places the window nowhere.
         window.WindowStartupLocation = parameters.IsModalWindow ? WindowStartupLocation.CenterOwner : WindowStartupLocation.CenterScreen;

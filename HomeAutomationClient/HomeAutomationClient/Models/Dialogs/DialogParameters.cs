@@ -47,18 +47,6 @@ public partial class DialogParameters : BindableBase
     public bool StaysInMainView { get; init; }
 
     /// <summary>
-    /// Whether the window of this dialog shows the menu bar of the app at the top and its display switches at the
-    /// bottom, as the main view and every page window do. A dialog that is a view of data asks for it - the
-    /// price chart and the Solar.web chart - and a form that configures something, a message box or the About
-    /// box does not.
-    /// </summary>
-    /// <remarks>
-    /// Only a head that gives dialogs windows of their own reads it. Inside the main view both are on screen
-    /// already, around the dialog frame. Not observable and not read again: it is settled when the dialog is put up.
-    /// </remarks>
-    public bool ShowsMenuBarAndSwitches { get; init; }
-
-    /// <summary>
     /// What tells this dialog from another of the same kind, where a head can show more than one at a time: the
     /// key of the device it is about, so the user gets the settings of each inverter in a window of its own and
     /// never two windows for the same one. <see langword="null"/> for a dialog there is only ever one of.

@@ -19,7 +19,7 @@ namespace De.Hochstaetter.HomeAutomationServerTests.UnitTests;
 
 /// <summary>
 /// The menu bar and the display switches of the app, which are one control each and sit in <c>MainView</c> and,
-/// on the desktop, in every page window and in the dialog windows that ask for them. See the memory document
+/// on the desktop, in every page window - and in no dialog window. See the memory document
 /// <c>DialogSystem.Lifecycle</c>.
 /// </summary>
 [Collection(AvaloniaCollection.Name)]
@@ -59,10 +59,14 @@ public sealed class AppMenuBarTests
     /// <summary>Whether the bar is on screen: the control is effectively visible and so is the panel inside it.</summary>
     private static bool IsShown(UserControl bar) => bar.IsEffectivelyVisible && bar.Content is Control { IsVisible: true } && bar.Bounds.Height > 0;
 
-    private static void ShowPage(WindowPresenter presenter, string title) =>
+    private static void ShowPage(WindowPresenter presenter, string title, Action<TestPage>? configure = null) =>
         // A size on the content, not on the page: an explicit size on the body of a resizable window is lifted
         // off it and becomes the size the whole window opens at (ChildWindow.ApplyContentLimits).
-        ((IPagePresenter)presenter).Show<TestPage>("device-a", title, page => page.Content = new Border { Width = PageWidth, Height = PageHeight });
+        ((IPagePresenter)presenter).Show<TestPage>("device-a", title, page =>
+        {
+            page.Content = new Border { Width = PageWidth, Height = PageHeight };
+            configure?.Invoke(page);
+        });
 
     [Fact]
     public Task A_page_window_has_the_menu_bar_above_its_page_and_the_switches_below() => HeadlessAvalonia.RunAsync(async () =>
@@ -124,24 +128,6 @@ public sealed class AppMenuBarTests
 
         window.Close();
         await HeadlessAvalonia.SettleAsync();
-        await shown;
-    });
-
-    [Fact]
-    public Task A_dialog_that_asks_for_the_bars_gets_both() => HeadlessAvalonia.RunAsync(async () =>
-    {
-        await StartAsync();
-
-        var dialog = new TestDialog(new DialogParameters { Title = "Chart", ShowsMenuBarAndSwitches = true });
-        var shown = dialog.ShowDialogAsync();
-        await HeadlessAvalonia.SettleAsync();
-
-        var window = WindowOf("Chart");
-        Assert.True(window.ShowsMenuBarAndSwitches);
-        Assert.True(IsShown(Assert.IsType<AppMenuBar>(BarOf<AppMenuBar>(window))));
-        Assert.True(IsShown(Assert.IsType<DisplaySwitches>(BarOf<DisplaySwitches>(window))));
-
-        dialog.Accept();
         await shown;
     });
 
@@ -224,49 +210,48 @@ public sealed class AppMenuBarTests
     /// <summary>
     /// A resizable window with the bars may get no smaller than the body's minimum plus the two bars. With the body's
     /// minimum alone it could, and the body was then arranged taller than its row, at a negative y, over the menu bar.
+    /// A page window is the resizable window with the bars; the page declares a minimum height.
     /// </summary>
     [Fact]
     public Task A_resizable_window_with_the_bars_adds_their_height_to_the_body_minimum() => HeadlessAvalonia.RunAsync(async () =>
     {
-        await StartAsync();
+        var (presenter, _) = await StartAsync();
 
-        // A body with a minimum height and a lifted explicit size, as the two chart dialogs have.
-        var dialog = new FixedSizeTestDialog(new DialogParameters { Title = "Chart", IsResizeable = true, ShowsMenuBarAndSwitches = true });
-        var shown = dialog.ShowDialogAsync();
+        ShowPage(presenter, "Page", page => page.MinHeight = PageMinimumHeight);
         await HeadlessAvalonia.SettleAsync();
 
-        var window = WindowOf("Chart");
-        var body = Assert.IsType<FixedSizeTestDialogView>(window.HostedContent);
+        var window = WindowOf("Page");
+        Assert.True(window.CanResize);
+        var body = Assert.IsType<TestPage>(window.HostedContent);
         var menuBar = Assert.IsType<AppMenuBar>(BarOf<AppMenuBar>(window));
         var switches = Assert.IsType<DisplaySwitches>(BarOf<DisplaySwitches>(window));
         Assert.True(menuBar.Bounds.Height > 0);
         Assert.True(switches.Bounds.Height > 0);
         var bars = menuBar.Bounds.Height + switches.Bounds.Height;
 
-        Assert.Equal(FixedSizeTestDialogView.DeclaredMinimumHeight + bars, window.MinHeight, 3);
-        Assert.Equal(FixedSizeTestDialogView.DeclaredMinimumWidth, window.MinWidth);
+        Assert.Equal(PageMinimumHeight + bars, window.MinHeight, 3);
 
         // At its minimum the body is just as tall as it may be, and below the menu bar, not over it.
         window.Height = window.MinHeight;
         await HeadlessAvalonia.SettleAsync();
-        Assert.Equal(FixedSizeTestDialogView.DeclaredMinimumHeight, body.Bounds.Height, 3);
+        Assert.Equal(PageMinimumHeight, body.Bounds.Height, 3);
         Assert.True(body.TranslatePoint(new Point(0, 0), window)!.Value.Y >= menuBar.TranslatePoint(new Point(0, menuBar.Bounds.Height), window)!.Value.Y - 0.5,
             "the body should start below the menu bar");
 
         // Not resizable, the window has no minimum, as before; resizable again, the bars count again.
-        dialog.Parameters.IsResizeable = false;
+        window.IsUserResizable = false;
         await HeadlessAvalonia.SettleAsync();
         Assert.Equal(0, window.MinHeight);
 
-        dialog.Parameters.IsResizeable = true;
+        window.IsUserResizable = true;
         await HeadlessAvalonia.SettleAsync();
-        Assert.Equal(FixedSizeTestDialogView.DeclaredMinimumHeight + bars, window.MinHeight, 3);
-
-        await dialog.AbortAsync();
-        await shown;
+        Assert.Equal(PageMinimumHeight + bars, window.MinHeight, 3);
     });
 
-    /// <summary>The same dialog without the bars has the body's minimum as the window's, as it always had.</summary>
+    /// <summary>More than the page's content, so that the minimum is the page's and not what is on it.</summary>
+    private const double PageMinimumHeight = 320;
+
+    /// <summary>A dialog window has no bars, so the body's minimum is the window's, as it always was.</summary>
     [Fact]
     public Task A_resizable_window_without_the_bars_takes_the_body_minimum_as_it_is() => HeadlessAvalonia.RunAsync(async () =>
     {
@@ -393,14 +378,15 @@ public sealed class AppMenuBarTests
     }
 
     /// <summary>
-    /// The two chart dialogs are opened with the bars, the way <c>MainViewModel</c> opens them and not merely the way
-    /// a test asks for them. Neither has a server to load from here, which each reports in a message box of its own;
-    /// the chart's window is up all the same.
+    /// The two chart dialogs are opened without the bars, the way <c>MainViewModel</c> opens them: they had them for
+    /// a few hours on 2026-12-02 and the user wanted them gone - a dialog window never has the bars. Neither chart has
+    /// a server to load from here, which each reports in a message box of its own; the chart's window is up all the
+    /// same.
     /// </summary>
     [Theory]
     [InlineData(nameof(MainViewModel.ShowEnergyChartCommand))]
     [InlineData(nameof(MainViewModel.ShowSolarWebChartCommand))]
-    public Task The_chart_dialogs_open_with_the_bars(string commandName) => HeadlessAvalonia.RunAsync(async () =>
+    public Task The_chart_dialogs_open_without_the_bars(string commandName) => HeadlessAvalonia.RunAsync(async () =>
     {
         var (presenter, mainViewModel) = await StartAsync();
 
@@ -412,9 +398,9 @@ public sealed class AppMenuBarTests
         await HeadlessAvalonia.SettleAsync();
 
         var window = WindowOf(title);
-        Assert.True(window.ShowsMenuBarAndSwitches);
-        Assert.True(IsShown(Assert.IsType<AppMenuBar>(BarOf<AppMenuBar>(window))));
-        Assert.True(IsShown(Assert.IsType<DisplaySwitches>(BarOf<DisplaySwitches>(window))));
+        Assert.False(window.ShowsMenuBarAndSwitches);
+        Assert.Null(BarOf<AppMenuBar>(window));
+        Assert.Null(BarOf<DisplaySwitches>(window));
 
         foreach (var messageBox in HeadlessAvalonia.Windows.OfType<ChildWindow>().Where(child => child != window).ToList())
         {
@@ -426,6 +412,119 @@ public sealed class AppMenuBarTests
         await shown;
         Assert.DoesNotContain(window, HeadlessAvalonia.Windows);
     });
+
+    /// <summary>The height the page asks for in <see cref="A_page_gets_the_height_it_asks_for_and_its_window_the_bars_on_top"/>.</summary>
+    private const double RequestedPageHeight = 400;
+
+    /// <summary>
+    /// <see cref="InitialWindowSize"/> is the size of the page, not of the window: a page window opens taller by
+    /// exactly what the menu bar and the switches take, so the page gets the height it was tuned for and shows no
+    /// scroll bar it did not show before the bars. Once the window is up its height is the user's: narrowing it
+    /// until the switches wrap takes the second row out of the page, not out of the user's choice.
+    /// </summary>
+    [Fact]
+    public Task A_page_gets_the_height_it_asks_for_and_its_window_the_bars_on_top() => HeadlessAvalonia.RunAsync(async () =>
+    {
+        var (presenter, _) = await StartAsync();
+
+        var (window, page, bars) = await ShowSizedPageAsync(presenter, "Sized", 640, RequestedPageHeight);
+
+        Assert.True(bars > 0);
+        Assert.Equal(RequestedPageHeight, page.Bounds.Height, 3);
+        Assert.Equal(RequestedPageHeight + bars, window.Height, 3);
+        Assert.Equal(SizeToContent.Manual, window.SizeToContent);
+        var openedHeight = window.Height;
+
+        window.Width = NarrowWidth;
+        await HeadlessAvalonia.SettleAsync();
+
+        Assert.True(SwitchesHaveWrapped(window), "the switches should have wrapped at this width");
+        Assert.Equal(openedHeight, window.Height);
+        Assert.True(page.Bounds.Height < RequestedPageHeight - 0.5, $"{page.Bounds.Height}: the second row of switches should come out of the page");
+    });
+
+    /// <summary>
+    /// The same in a window so narrow that the switches open in more than one row - the battery page opens 680 wide,
+    /// which German does not fit into. What counts is the height of the bars at the width the window opens with.
+    /// </summary>
+    [Fact]
+    public Task A_narrow_page_window_counts_the_switches_in_as_many_rows_as_they_wrap_into() => HeadlessAvalonia.RunAsync(async () =>
+    {
+        var (presenter, _) = await StartAsync();
+
+        var (window, page, bars) = await ShowSizedPageAsync(presenter, "Narrow", NarrowWidth, RequestedPageHeight);
+
+        Assert.True(SwitchesHaveWrapped(window), "not vacuous: the switches should open wrapped at this width");
+        Assert.Equal(NarrowWidth, window.Width);
+        Assert.Equal(RequestedPageHeight, page.Bounds.Height, 3);
+        Assert.Equal(RequestedPageHeight + bars, window.Height, 3);
+    });
+
+    /// <summary>
+    /// A window without the bars opens at exactly the size its body asks for, as it always did - here a dialog
+    /// body, with a <see cref="MainViewModel"/> that would show the bars if the window had them.
+    /// </summary>
+    [Fact]
+    public Task A_window_without_the_bars_opens_at_the_size_its_body_asks_for() => HeadlessAvalonia.RunAsync(async () =>
+    {
+        await StartAsync();
+
+        var dialog = new SizedTestDialog(new DialogParameters { Title = "Sized dialog", IsResizeable = true });
+        var shown = dialog.ShowDialogAsync();
+        await HeadlessAvalonia.SettleAsync();
+
+        var window = WindowOf("Sized dialog");
+        Assert.False(window.ShowsMenuBarAndSwitches);
+        Assert.Equal(SizedTestDialogView.InitialWidth, window.Width);
+        Assert.Equal(SizedTestDialogView.InitialHeight, window.Height);
+        Assert.Equal(SizedTestDialogView.InitialHeight, Assert.IsType<SizedTestDialogView>(window.HostedContent).Bounds.Height, 3);
+
+        await dialog.AbortAsync();
+        await shown;
+    });
+
+    /// <summary>
+    /// The screen still caps the window, bars included: a page that asks for more than the screen has gets a window
+    /// exactly as tall as the presenter's share of the working area, and the page gets what is left of it.
+    /// </summary>
+    [Fact]
+    public Task A_page_window_with_the_bars_is_still_capped_to_the_screen() => HeadlessAvalonia.RunAsync(async () =>
+    {
+        var (presenter, _) = await StartAsync();
+
+        var (window, page, bars) = await ShowSizedPageAsync(presenter, "Oversized", 640, 100_000);
+
+        var screen = window.Screens.ScreenFromWindow(window) ?? window.Screens.Primary ?? window.Screens.All.Single();
+        var cap = screen.WorkingArea.Height / screen.Scaling * WindowPresenter.MaximumFractionOfScreen;
+        Assert.Equal(cap, window.Height, 3);
+        Assert.Equal(cap - bars, page.Bounds.Height, 3);
+    });
+
+    /// <summary>
+    /// Opens a page that asks for this size in its own XAML's way, with nothing on it that has a size of its own, and
+    /// returns its window, the page and the height the two bars take on screen.
+    /// </summary>
+    private static async Task<(ChildWindow Window, TestPage Page, double Bars)> ShowSizedPageAsync(WindowPresenter presenter, string title, double width, double height)
+    {
+        ((IPagePresenter)presenter).Show<TestPage>("device-a", title, page =>
+        {
+            InitialWindowSize.SetWidth(page, width);
+            InitialWindowSize.SetHeight(page, height);
+        });
+
+        await HeadlessAvalonia.SettleAsync();
+
+        var window = WindowOf(title);
+        var page = Assert.IsType<TestPage>(window.HostedContent);
+        var menuBar = Assert.IsType<AppMenuBar>(BarOf<AppMenuBar>(window));
+        var switches = Assert.IsType<DisplaySwitches>(BarOf<DisplaySwitches>(window));
+        Assert.True(IsShown(menuBar));
+        Assert.True(IsShown(switches));
+        return (window, page, menuBar.Bounds.Height + switches.Bounds.Height);
+    }
+
+    private static bool SwitchesHaveWrapped(Window window) =>
+        Assert.IsType<DisplaySwitches>(BarOf<DisplaySwitches>(window)).GetVisualDescendants().OfType<ToggleButton>().Select(toggle => toggle.Bounds.Y).Distinct().Count() > 1;
 
     /// <summary>
     /// A logout closes the page windows and brings the main window to the front, restored if it was minimized: the

@@ -5,7 +5,7 @@ namespace De.Hochstaetter.HomeAutomationClient.Controls;
 /// <summary>
 /// A control that shows part of the <see cref="MainViewModel"/> singleton and can be put into any window:
 /// <see cref="AppMenuBar"/> and <see cref="DisplaySwitches"/>, which sit in <c>MainView</c> and in every desktop
-/// window that has the bars. The root of their XAML.
+/// page window. The root of their XAML.
 /// </summary>
 /// <remarks>
 /// The data context is taken here, before the derived constructor's <c>InitializeComponent</c>, which is fine: the

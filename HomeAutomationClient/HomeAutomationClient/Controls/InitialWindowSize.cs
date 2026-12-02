@@ -1,8 +1,8 @@
 namespace De.Hochstaetter.HomeAutomationClient.Controls;
 
 /// <summary>
-/// The size a detail page wants the window it opens in to start at. It is set on the page's own root, so that the
-/// view which knows how much room its content needs is the one that says so:
+/// The size a detail page wants to have when the window it opens in comes up. It is set on the page's own root, so
+/// that the view which knows how much room its content needs is the one that says so:
 /// </summary>
 /// <remarks>
 /// <code>
@@ -15,13 +15,22 @@ namespace De.Hochstaetter.HomeAutomationClient.Controls;
 /// what is on it.
 /// </para>
 /// <para>
+/// <b>The size of the page, not of the window.</b> A page window has the menu bar of the app above the page and its
+/// display switches below it (<see cref="Views.ChildWindow.ShowsMenuBarAndSwitches"/>), and opens taller by exactly
+/// the height they take at the width it opens with, so the page gets all of the height it states here - the four
+/// detail pages state the height their gauges were laid out for, and with the bars taken out of it they opened with
+/// a scroll bar (until 2026-12-02). The width is the page's and the window's alike. See
+/// <see cref="Views.ChildWindow.SetInitialSize"/>.
+/// </para>
+/// <para>
 /// <b>Initial, not fixed.</b> A page window is the user's to resize from the moment it is up
 /// (<see cref="Views.ChildWindow.IsUserResizable"/>), and nothing here is written back or remembered - the next
 /// window for that page opens at this size again.
 /// </para>
 /// <para>
-/// <b>The presenter caps the window at a share of the screen</b>, unless the page says otherwise: a dimension the
-/// page asks for is cut down to it, and a dimension the content decides is capped by it as well.
+/// <b>The presenter caps the window at a share of the screen</b>, unless the page says otherwise: a window opened at
+/// the size the page asks for, bars included, is cut down to it - the page then gets what is left of it - and a
+/// dimension the content decides is capped by it as well.
 /// <see cref="LimitHeightToScreenProperty"/> set to <c>false</c> lifts that cap on the height alone, for a page
 /// whose content must not be cut off. The screen itself still bounds the height: Avalonia measures a
 /// content-sized window against the platform's maximum, which is the working area, and Windows refuses a
@@ -37,11 +46,14 @@ public sealed class InitialWindowSize : AvaloniaObject
 {
     private InitialWindowSize() { }
 
-    /// <summary>How wide the window opens, or <see cref="double.NaN"/> to let the content decide.</summary>
+    /// <summary>How wide the page and its window open, or <see cref="double.NaN"/> to let the content decide.</summary>
     public static readonly AttachedProperty<double> WidthProperty =
         AvaloniaProperty.RegisterAttached<InitialWindowSize, Control, double>("Width", double.NaN);
 
-    /// <summary>How tall the window opens, or <see cref="double.NaN"/> to let the content decide.</summary>
+    /// <summary>
+    /// How tall the page opens, or <see cref="double.NaN"/> to let the content decide. Its window is taller by the
+    /// menu bar and the switches, where it shows them.
+    /// </summary>
     public static readonly AttachedProperty<double> HeightProperty =
         AvaloniaProperty.RegisterAttached<InitialWindowSize, Control, double>("Height", double.NaN);
 

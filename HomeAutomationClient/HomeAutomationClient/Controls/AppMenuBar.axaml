@@ -10,8 +10,8 @@
                         mc:Ignorable="d" d:DesignWidth="1000" d:DesignHeight="40"
                         x:Class="De.Hochstaetter.HomeAutomationClient.Controls.AppMenuBar"
                         x:DataType="vm:MainViewModel">
-    <!-- The menu bar of the app: at the top of MainView, and on the desktop at the top of every window a detail page
-         or a view of data opens in (ChildWindow.ShowsMenuBarAndSwitches). One control, so that it exists once. Its
+    <!-- The menu bar of the app: at the top of MainView, and on the desktop at the top of every window a page opens in
+         (ChildWindow.ShowsMenuBarAndSwitches) - never in a dialog window. One control, so that it exists once. Its
          data context is the MainViewModel singleton, set by its base class,
          MainViewModelControl - see ShareViewModel.
          FallbackValue=False: without a MainViewModel (the designer, a test without one) there is no menu to show, and a

@@ -10,8 +10,8 @@
                         x:Class="De.Hochstaetter.HomeAutomationClient.Controls.DisplaySwitches"
                         x:DataType="vm:MainViewModel">
     <!-- The display switches of the app: at the bottom of MainView, and on the desktop at the bottom of every window
-         a detail page or a view of data opens in (ChildWindow.ShowsMenuBarAndSwitches). One control, so that it exists
-         once. Its data context is the MainViewModel singleton, set by its base class,
+         a page opens in (ChildWindow.ShowsMenuBarAndSwitches) - never in a dialog window. One control, so that it
+         exists once. Its data context is the MainViewModel singleton, set by its base class,
          MainViewModelControl - see ShareViewModel.
          The switches apply to every view, so they live here and not in one of them.
          FallbackValue=False: without a MainViewModel (the designer, a test without one) there is nothing to switch,

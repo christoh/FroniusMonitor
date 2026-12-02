@@ -475,7 +475,7 @@ public sealed partial class MainViewModel : ViewModelBase, IPowerDisplayOptions
     [RelayCommand(AllowConcurrentExecutions = true, CanExecute = nameof(CanOpenDialog))]
     private Task ShowEnergyChart() => TaskExceptionHandler(async () =>
     {
-        await new EnergyChartViewModel(new DialogParameters { Title = Loc.ElectricityPrice, IsResizeable = true, ShowsMenuBarAndSwitches = true }).ShowDialogAsync().ConfigureAwait(true);
+        await new EnergyChartViewModel(new DialogParameters { Title = Loc.ElectricityPrice, IsResizeable = true }).ShowDialogAsync().ConfigureAwait(true);
     });
 
     /// <summary>
@@ -486,7 +486,7 @@ public sealed partial class MainViewModel : ViewModelBase, IPowerDisplayOptions
     [RelayCommand(AllowConcurrentExecutions = true, CanExecute = nameof(CanOpenDialog))]
     private Task ShowSolarWebChart() => TaskExceptionHandler(async () =>
     {
-        await new SolarWebChartViewModel(new DialogParameters { Title = Loc.SolarWeb, IsResizeable = true, ShowsMenuBarAndSwitches = true }).ShowDialogAsync().ConfigureAwait(true);
+        await new SolarWebChartViewModel(new DialogParameters { Title = Loc.SolarWeb, IsResizeable = true }).ShowDialogAsync().ConfigureAwait(true);
     });
 
     /// <summary>

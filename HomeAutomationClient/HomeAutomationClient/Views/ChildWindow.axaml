@@ -22,10 +22,11 @@
     </Window.Styles>
     <Grid RowDefinitions="Auto,*,Auto">
         <!-- The menu bar and the switches of MainView, for a window that asks for them (ShowsMenuBarAndSwitches): every
-             page window and the dialogs that are a view of data. LazyPanel, so that the many windows that do not ask -
-             every message box, every settings form - never build them at all. Both take MainViewModel as their data
-             context themselves; this window's own is the window. Named because the window adds the height they take
-             to its minimum height, see ChildWindow.UpdateMinimumHeight. -->
+             page window, and no dialog window. LazyPanel, so that the many windows that do not ask - every message
+             box, every settings form, the charts - never build them at all. Both take MainViewModel as their data
+             context themselves; this window's own is the window. Named because the window measures them for the
+             height it opens at (ChildWindow.BarsHeightAt) and adds the height they take to its minimum height
+             (ChildWindow.UpdateMinimumHeight). -->
         <c:LazyPanel x:Name="MenuBarPanel" Grid.Row="0" IsVisible="{Binding ShowsMenuBarAndSwitches}">
             <Template>
                 <c:AppMenuBar />

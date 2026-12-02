@@ -39,7 +39,7 @@ below the line `presenter.Create(...)` is the presenter's.
 
 | Part | Role |
 |---|---|
-| `DialogParameters` | What the caller asks for: `Title`, `ShowCloseBox`, `IsMoveable`, `IsModal`, `IsResizeable`, `StaysInMainView`, `ShowsMenuBarAndSwitches`, `WindowKey`, `IsModalWindow`. Derive for more (`MessageBox`). |
+| `DialogParameters` | What the caller asks for: `Title`, `ShowCloseBox`, `IsMoveable`, `IsModal`, `IsResizeable`, `StaysInMainView`, `WindowKey`, `IsModalWindow`. Derive for more (`MessageBox`). |
 | `DialogBase<TParameters, TResult, TBody>` | The base of every dialog view model. Owns showing, waiting, closing. |
 | `TBody` | The view: a `ContentControl` implementing `IDialogControl`, with a public parameterless constructor (`new()` constraint). Every body of the client derives from `DialogView` for that. |
 | `DialogView` | `Views/Dialogs/DialogView.cs`, the base of every dialog body since 2026-10-24: a `UserControl` that implements `IDialogControl` and starts the view model's `Initialize` - see "What a dialog view model looks like". |
@@ -47,9 +47,9 @@ below the line `presenter.Create(...)` is the presenter's.
 | `IPagePresenter` | The same for a detail page, which has the same two answers. |
 | `MainViewPresenter` | Both, inside `MainView`: the dialog frame and the one content host. Every head but the desktop. |
 | `WindowPresenter` | Both, as windows. The desktop only. |
-| `ChildWindow` | The window a dialog or a page goes in: chrome, a content host and a busy animation over it, and - where `ShowsMenuBarAndSwitches` is on - `AppMenuBar` above and `DisplaySwitches` below, each in a `LazyPanel`. |
+| `ChildWindow` | The window a dialog or a page goes in: chrome, a content host and a busy animation over it, and - where `ShowsMenuBarAndSwitches` is on, which is every page window and no dialog window - `AppMenuBar` above and `DisplaySwitches` below, each in a `LazyPanel`. |
 | `AppMenuBar` / `DisplaySwitches` | `Controls/`, since 2026-12-02: the menu bar and the three display switches, one control each, in `MainView` and in the windows that ask for them. Their data context is the `MainViewModel` singleton, set by themselves - see "Which windows have the menu bar and the switches". |
-| `InitialWindowSize` | Two optional attached properties a detail page - or, since 2026-09-16, a dialog body - sets on its own root to say how big its window opens. |
+| `InitialWindowSize` | Two optional attached properties a detail page - or, since 2026-09-16, a dialog body - sets on its own root to say how big it opens: the size of the page itself, the menu bar and the switches come on top (since 2026-12-02). |
 | `DialogQueueItem` | One shown dialog - its body and its live parameters - held by `MainViewModel.CurrentDialog`. Only `MainViewPresenter` uses it. |
 | `MainView.axaml` | The host of that presenter: dimming layer, dialog frame, title bar, body, busy animation. |
 
@@ -151,8 +151,9 @@ puts only the top dialog's body in the tree, so the buttons of the one underneat
 
 ## Which windows have the menu bar and the switches
 
-Since 2026-12-02 every desktop window that shows a view of the app has the menu bar of `MainView` at the top and its
-display switches at the bottom, so the user can work from any window without going back to the main one. They are
+Since 2026-12-02 every desktop page window has the menu bar of `MainView` at the top and its display switches at the
+bottom, so the user can work from any window without going back to the main one. **Page windows have the bars, dialog
+windows never do** - that is the whole rule. They are
 **one control each**, `Controls/AppMenuBar.axaml` and `Controls/DisplaySwitches.axaml`, moved out of `MainView.axaml`
 verbatim; `MainView` and `ChildWindow` both embed them, and nothing of either exists twice. Both derive from
 `Controls/MainViewModelControl`, which takes the data context (`ShareViewModel`) for the two of them.
@@ -160,34 +161,37 @@ verbatim; `MainView` and `ChildWindow` both embed them, and nothing of either ex
 | Window | Bars | Why |
 |---|---|---|
 | Every page window (`WindowPresenter.Show`: inverter, battery, smart meter, WattPilot, power flow) | yes | A page is a view of the app like the dashboard |
-| The price chart and the Solar.web chart | yes, `ShowsMenuBarAndSwitches = true` in `MainViewModel.ShowEnergyChart` / `ShowSolarWebChart` | A view of data, not a form |
+| The price chart and the Solar.web chart | no | They had the bars for a few hours on 2026-12-02 (`DialogParameters.ShowsMenuBarAndSwitches`); the developer tried it and wanted them without, and the parameter went with its last two users |
 | Gen24 and WattPilot settings, server settings, user management and the user editor, change password, About, price components, every message box | no | A form that configures something, or a question; the switches mean nothing there |
 | The login | - | Stays in `MainView`, where both are already (and hidden until `IsReady`) |
 
 - **`ChildWindow.ShowsMenuBarAndSwitches`** (styled, default false) switches both. `WindowPresenter.Show` sets it for
-  every page; `WindowDialogPresentation` copies `DialogParameters.ShowsMenuBarAndSwitches` in its constructor. The
-  parameter is `init`-only and read once, like `StaysInMainView`, and `MainViewPresenter` ignores it: inside
-  `MainView` both bars are on screen already, around the dialog frame.
+  every page, and nothing sets it for a dialog: there is no dialog parameter for it any more. Should a dialog ever
+  need the bars, that would be a new parameter copied in `WindowDialogPresentation`'s constructor - and
+  `MainViewPresenter` would ignore it, because inside `MainView` both bars are on screen already, around the frame.
 - **Built only where asked for.** Each bar sits in a `LazyPanel` whose `IsVisible` is the flag, so a message box or
   a settings form never builds them at all. `AppMenuBarTests` checks that neither is in such a window's tree.
 - **The bars do not start `MainViewModel`.** They set their own data context with `ShareViewModel`, not
   `UseViewModel`: `MainViewModel.Initialize` is the login, and a start per window would be a login per window.
   `MainView` is the one that starts it, as before. Without a `MainViewModel` in the container (the designer, a test
   that has none) their data context is null and `FallbackValue=False` keeps them hidden.
-- **The window is still the size asked for.** `SetInitialSize` / `InitialWindowSize` give the size of the window, so
-  with the bars the body gets their height (about 32 each) less; a content-sized dimension grows by it instead. No
-  compensation on purpose - the declared sizes are adjusted by looking, as they were measured. The chart dialogs,
-  whose lifted `Width`/`Height` become the window size (see "Resizing"), lose that height from the chart.
+- **The page gets the height it asks for; the window is taller by the bars.** See "How big a page window opens":
+  `InitialWindowSize.Height` is the page's height, and `ChildWindow` adds what the two bars take at the width the
+  window opens with, measured before it is shown. Until 2026-12-02 evening it was the window's height, the bars took
+  about 64 out of it, and every detail page opened with a vertical scroll bar it had been sized not to have. A
+  content-sized dimension grows by the bars without help.
 - **A resizable window's minimum height counts the bars** (`ChildWindow.UpdateMinimumHeight`, since 2026-12-02).
-  With the body's minimum alone a chart window (body `MinHeight` 320) could be dragged so small that the body was
-  arranged taller than its row, at a negative y, over the menu bar, which could then not be clicked. The minimum is
+  With the body's minimum alone a window could be dragged so small that the body was arranged taller than its row,
+  at a negative y, over the menu bar, which could then not be clicked - found on a chart window (body `MinHeight`
+  320) while the charts had the bars. The minimum is
   the body's plus the `Bounds.Height` of the two `LazyPanel`s (`MenuBarPanel`, `SwitchesPanel`, zero while hidden),
   recomputed on their `SizeChanged` - they are built lazily and the switches wrap - on a change of
   `ShowsMenuBarAndSwitches`, and when resizing is switched on or off. A window that is not resizable has no minimum,
   as before.
 - **The switches wrap** (`WrapPanel`, `ItemSpacing="24"`, `LineSpacing="8"`, margin `16,8`): the German labels are
   long, and in a page window as narrow as the battery page's 680 the third was cut off in one row. Wide enough, it
-  is the one row it always was.
+  is the one row it always was. The initial height counts the rows they open in; a later wrap, when the user
+  narrows the window, takes the extra row out of the page and leaves the window's height alone.
 - **A closed window lets go of its tree** (`ChildWindow.OnClosed` sets `Content = null`). The bars are bound to a
   singleton that outlives every window - property changes, commands' `CanExecuteChanged`, the flyouts' item
   sources. Measured headless: a closed Avalonia window takes its tree off the visual tree but leaves it in the
@@ -240,7 +244,7 @@ before the body has run its `Initialize`.
 
 **When you add a parameter,** add it to `DialogParameters` and bind `CurrentDialog.Parameters.<Name>` in
 `MainView.axaml` with a `FallbackValue`, because `CurrentDialog` is null while no dialog is shown - unless, like
-`StaysInMainView` and `ShowsMenuBarAndSwitches`, it means nothing inside the main view. Then decide
+`StaysInMainView`, it means nothing inside the main view. Then decide
 what a window does with it: `WindowDialogPresentation` follows `IsResizeable` and `Title` through
 `DialogParameters.PropertyChanged` and reads the rest once, when the dialog goes up.
 
@@ -415,7 +419,13 @@ attached properties on the page's own root, set in its XAML:
 - **Optional and per view.** The default of both is `NaN`, which means "the content decides", so a page that says
   nothing behaves exactly as every page window did before this existed. All four detail views set both today -
   inverter 1055x952, smart meter 1280x775, WattPilot 980x780, battery 680x780 - measured on the real app rather
-  than derived from anything, so change them by looking, not by reasoning.
+  than derived from anything, so change them by looking, not by reasoning. They were measured as window sizes
+  before the bars existed, which is exactly the page's size now that the bars come on top. Whether each page
+  really opens without a scroll bar can only be seen on a real desktop: headless has its own font metrics, and
+  its fake devices leave most gauges empty (probed on 2026-12-02: every page's content fit with room to spare,
+  which says nothing about real data). The inverter page needs a working area of about 1130 high for the 90 %
+  cap to leave it its 952 plus the bars; on a 1080 screen at 100 % the cap wins and it scrolls - as it already did
+  before the bars, 952 being more than 90 % of such a working area.
 - **The two are independent.** Fixing only the width gives a window that wide and as tall as what is on it, which
   is the useful combination for a wall of gauges: the width is what decides how many fit in a row, the height is
   however many rows that makes.
@@ -428,14 +438,29 @@ attached properties on the page's own root, set in its XAML:
   `Window.HandleResized` drops the auto-sizing of the dimension the user drags, that one only, so a window the
   user made narrower still grows in height as the consumers wrap into more rows.
   `A_content_sized_page_window_follows_content_that_arrives_after_opening` pins it.
-- **It is the size of the window, menu bar and switches included** where the window has them (since 2026-12-02,
-  every page window): the page gets their height less. See "Which windows have the menu bar and the switches".
+- **The height is the page's, not the window's** (since 2026-12-02). Where the window shows the bars - every page
+  window - it opens taller by exactly the height they take, so the page gets the height it states and shows no
+  scroll bar it was sized not to have. The width is the page's and the window's alike. `ChildWindow.BarsHeightAt`
+  measures the two `LazyPanel`s at the width the window opens with (the requested width, or the window's maximum
+  for a content-sized width, which wraps the switches into the same rows) and `ApplyInitialSize` adds that to the
+  explicit `Height`. **Measured before `Show`, on purpose:** the bars are built lazily by the first layout pass, so
+  their height is not known before it - measuring them early builds them a moment sooner, and the window appears
+  at its final height with nothing moving. The two alternatives were rejected: growing the window when the bars
+  report their size after the first layout opens it short and then visibly grows it, and can land on a window the
+  user is already resizing; sizing the height to the content for the first pass with the page's row pinned makes
+  it a content-sized height, which Avalonia measures against the platform's auto-size limit, so a page that lifts
+  the screen cap and asks for a number (`A_page_may_be_taller_than_the_presenter_allows_when_it_says_so`) could no
+  longer get it. Switching the bars before the window opens redoes the height; after it opens nothing touches it,
+  so a wrap or a user resize is never answered by a resize behind the user's back. A content-sized height
+  (power flow) is unchanged: the bars are part of the content the window is sized to.
+  See "Which windows have the menu bar and the switches".
 - **It is read by the presenter, not by the window.** `ChildWindow` has no idea that what is on it is a page;
   `WindowPresenter.Show` reads the properties off the page and calls `ChildWindow.SetInitialSize`. Inside
   `MainView` the properties are simply not read - a page fills the view it is put in - and that is not an error:
   the same view runs on every head.
-- **The screen cap still binds it.** `SetInitialSize` is called after `LimitToScreen` and clamps to the same
-  maximum, so a view may ask for more room than the screen has and its window still opens on the screen. A zero,
+- **The screen cap still binds it.** `SetInitialSize` is called after `LimitToScreen` and clamps the window's size,
+  bars included, to the same maximum, so a view may ask for more room than the screen has and its window still
+  opens on the screen; the page gets what is left below the menu bar. A zero,
   a negative number or an infinity counts as "not asked for": it is one number in a view's XAML, and there is
   nobody for the window to report it to.
 - **Unless the page lifts the cap on its height.** `c:InitialWindowSize.LimitHeightToScreen="False"` (since
@@ -537,15 +562,18 @@ and the dialog window still standing with its caller still waiting after the mai
 
 `AppMenuBarTests` pins "Which windows have the menu bar and the switches": a page window has both, the menu bar
 above the page and the switches below it, and grows by them; a dialog with default parameters and a message box
-have neither and build neither; a dialog that asks gets both, and so do the price chart and the Solar.web chart
-opened through `MainViewModel`'s own commands (their load fails headless and puts a message box up, which the test
-closes); the bars' data context is the container's `MainViewModel`, creating them starts no login (no extra window,
-no dialog in the queue), and a switch in a page window writes `IncludeInverterPower` and follows it; the entries of
-the Settings and the Details menu in a page window carry `SettingsCommand` / `ShowDetailsCommand` (the
-`ElementName=DetailsButton` lookup from inside the flyout); a resizable window with the bars has the body's minimum
-height plus the bars as its own, and its body stays below the menu bar at that minimum, while one without the bars
-keeps the body's minimum; the switches wrap at 300 wide with all three inside the control and are one row 24 apart
-when wide; closing the pages for a logout restores a minimized main window (whether it is activated cannot be seen
+have neither and build neither, and nor do the price chart and the Solar.web chart opened through `MainViewModel`'s
+own commands (their load fails headless and puts a message box up, which the test closes); the bars' data context
+is the container's `MainViewModel`, creating them starts no login (no extra window, no dialog in the queue), and a
+switch in a page window writes `IncludeInverterPower` and follows it; the entries of the Settings and the Details
+menu in a page window carry `SettingsCommand` / `ShowDetailsCommand` (the `ElementName=DetailsButton` lookup from
+inside the flyout); a page window - resizable, with the bars - has the page's minimum height plus the bars as its
+own, and the page stays below the menu bar at that minimum, while a dialog window keeps the body's minimum; the
+switches wrap at 300 wide with all three inside the control and are one row 24 apart when wide; a page that states
+its height gets exactly that height with the window taller by the bars, at 640 wide and at 300 wide where the
+switches open wrapped, and narrowing the window afterwards leaves its height alone; a window without the bars
+opens at exactly its body's size; a page asking for more than the screen gets a window exactly at the 90 % cap and
+the rest of it; closing the pages for a logout restores a minimized main window (whether it is activated cannot be seen
 headless - every window ever activated reports `IsActive`); a closed window has let go of its tree, logically too;
 and `MainView` has exactly one of each. Not tested: a whole `MainViewModel.Logout` - it ends in the login dialog,
 whose view model resolves an `ICache` into a static field and the server-based key provider, which the headless
