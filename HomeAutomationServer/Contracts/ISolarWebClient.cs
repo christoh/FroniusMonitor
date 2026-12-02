@@ -14,6 +14,8 @@ public interface ISolarWebClient
     /// <summary>
     ///     The chart the chart page shows for <paramref name="view" /> and <paramref name="interval" /> at
     ///     <paramref name="date" />: the day itself, or the month, the year or the whole history that contains it.
+    ///     <see cref="SolarWebView.Consumers" /> is read from the analysis page instead, normalised to one positive
+    ///     column series per consumer, and has no day chart (<see cref="ArgumentException" />).
     /// </summary>
     Task<SolarWebChart> GetChartAsync(SolarWebSettings settings, SolarWebInterval interval, SolarWebView view, DateOnly date, CancellationToken token = default);
 

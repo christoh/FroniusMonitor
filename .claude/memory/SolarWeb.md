@@ -35,6 +35,7 @@ paths:
   - HomeAutomationServer/Program.cs
   - HomeAutomationServerTests/UnitTests/SolarWebSettingsTests.cs
   - HomeAutomationServerTests/UnitTests/SolarWebChartParserTests.cs
+  - HomeAutomationServerTests/UnitTests/SolarWebConsumersParserTests.cs
   - HomeAutomationServerTests/UnitTests/SolarWebHistoryStoreTests.cs
   - HomeAutomationServerTests/UnitTests/SolarWebFirmwareTests.cs
   - HomeAutomationServerTests/UnitTests/SolarWebServiceTests.cs
@@ -75,7 +76,8 @@ GET /Chart/GetChartNew?pvSystemId=<guid>&year=2026&month=9&day=20&interval=<i>&v
 | KOSTEN (Premium) | `expense` | `Saving`, `Expense` (Tatsächliche Kosten), EUR |
 
 **The two Premium views have no day chart**: `interval=day` with either answers `500 - Internal server error`
-as HTML, and the page does not offer them under TAG. `SolarWebService` refuses that combination with an
+as HTML, and the page does not offer them under TAG. Nor has our own `Consumers` view (below).
+`SolarWebView.HasDayChart()` says which views have one; `SolarWebService` refuses a day of any other with an
 `ArgumentException` (400 from the controller) before asking.
 
 The answer is a Highcharts configuration: `settings.series[]` with `id`, `name` (localized by the request's
@@ -83,6 +85,44 @@ culture), `type` (`column`, `areaspline`, `spline`, `bubble`), `yAxis` (the unit
 `[ms, value, "text"]`, plus `isPremiumFeature`, `title` (`19.09.2026`, `September 2026`, `Gesamt`), `sumValue`
 (`72,78 kWh`), `navOptions`. `SolarWebChartParser` keeps the series and those fields and drops colours, axes and
 tooltips. `SolarWebChartParserTests` holds cut-down recorded answers.
+
+## The consumers: `SolarWebView.Consumers` (added 2026-12-02)
+
+Not a tab of the chart page but the energy of each consumer Solar.web knows - the sub-meters (the Fritz!Box
+outlets report as `Energiezähler (<name>)`) and the Wattpilot - read from the page "Analyse - Historie"
+(`.claude/plans/SolarWebConsumers-plan.md` has the findings and the client's half):
+
+```
+GET /Chart/GetAnalysisChart?pvSystemId=<guid>&year=Y&month=M&day=D&interval=month|year|all
+    &channels=wattpilotenergy&channels=subenergyload&devices=<id>&devices=<id>...&compareView=false&kwhkwpView=false
+```
+
+- **`devices=` is required** for month, year and all: without it Solar.web answers `specialView: "error"`,
+  `settings: {}`, no series - but **lists the devices** in `deviceChannels.devices[]` (`deviceId`, `displayName`,
+  `meterLocation` `grid`/`sub`/`none`, `isMeterOrConsumerDevice`). A consumer is
+  `isMeterOrConsumerDevice && meterLocation != "grid"` (the grid meter would add a computed "total minus
+  sub-meters" series; inverters are not meter devices). The day interval exists at Solar.web (kW, 5 min) but is
+  not used: `Consumers` has no day chart, and the client throws `ArgumentException` for it too.
+- **`SolarWebClient`** reads the device list with a request without `devices=` (same interval and date) and keeps
+  it **in memory** (`ConsumerDevices`: PV system id, when, ids) for `ConsumerDevicesLifetime` (1 day); it is read
+  again after that, for another PV system id, and **every time while it is empty** - then that listing answer is
+  the chart, without series, and no second request goes out. Both requests are `GetJsonAsync`, so the login
+  works as for every chart. The service counts the pair as one request and spaces the pairs, not the two
+  requests of a pair: they go out back to back, as the page's own do, at most once a day.
+- **`SolarWebConsumersParser`** (next to `SolarWebChartParser`, whose `Parse` does the Highcharts part) picks the
+  device ids and normalises the answer: `Id` = the series id after the first `_` (`99_`, `237_`, ... is the
+  channel and differs per interval; the device part is stable), `Name` = the part after `" | "` with a wrapper
+  `<word> (<inner>)` that is the whole name reduced to `<inner>` (`Energiezähler (Kühlschrank)` -> `Kühlschrank`;
+  `Energy meter (x)`, two words, stays), values negated (Solar.web sends consumption negative; a zero stays `+0`),
+  `Unit` as sent (`Wh`, `kWh` or `MWh` by size), `ChartType` `column`, `Color` and `Index` null (Solar.web hands
+  colours out by position per request; the client colours by id), `IsPremiumFeature` **false** - Solar.web sets
+  it on every analysis answer, data or not, and the tick would otherwise take the view for a locked Premium one
+  and read it once a day only -, `SumValue` without the leading minus. A series has no point for a date without
+  consumption (sparse). `SolarWebConsumersParserTests` holds an **anonymised** November 2026 answer (the repo is
+  public: made-up GUIDs and series ids, generic device names).
+- Everything else is the machinery of the other views: cached under `ChartView = Consumers`, the tick reads it
+  for this month, this year and the whole history (and the recently ended ones) with the same completeness
+  witness, a client is served the cache.
 
 **Solar.web is touchy.** During the exploration it answered `429` to its own telemetry posts and a `503` to one
 chart request for no reason of ours. Hence everything below about pacing.
@@ -148,8 +188,8 @@ rows that the replacement has deleted. `View` and `Interval` are SQL keywords, h
 ## The policy (`SolarWebService`, decided 2026-09-20, polling since the evening of that day)
 
 - **The running periods are polled.** Every `RefreshRate` (`RefreshMinutes`, default 15, floor 1) `TickAsync`
-  reads the firmware status, then today (production, consumption), this month, this year and GESAMT (all four
-  views), and **the periods that ended less than `FinalAfter` (2 days) ago while their charts are not complete**
+  reads the firmware status, then today (production, consumption), this month, this year and GESAMT (all five
+  views: the four of the chart page and `Consumers`; `HasDayChart()` filters the day's), and **the periods that ended less than `FinalAfter` (2 days) ago while their charts are not complete**
   (`PeriodsToRefresh`: yesterday and the day before, the previous month on the 1st and 2nd, the previous year on
   1 and 2 January). **Complete** (`TickPredicateAsync`): a day once **every** measured series - not the forecast,
   not the battery bubbles, not a series without a single value such as a Wattpilot the system does not have -
@@ -193,14 +233,14 @@ rows that the replacement has deleted. `View` and `Interval` are SQL keywords, h
   which is what the user reads in the client's error box. While blocked, and on any other failure (500, an unknown HTML page, a timeout), a **cached chart
   is served however stale it is**; only without one does the failure reach the caller. The controller answers 503
   with `Retry-After` for the block, 504 for the client's timeout (90 s), 502 for a login failure or any other
-  refusal, 400 for a Premium day chart, 404 without the section.
+  refusal, 400 for a day chart of a view without one (`HasDayChart()`), 404 without the section.
 - **An HTML page that is neither the login form nor the code post-back is never a login failure.** It was, until
   the production test of 2026-09-20 hit the maintenance page and the service refused everything until a restart.
   Now such a page is logged as a warning with `HtmlForm.Summarize` (title plus the text without markup, 400
   characters) and thrown as `InvalidDataException` (transient) or, for the maintenance page, as unavailable. Only
   a rejected password (the login form coming back a second time) and a missing password are login failures.
-- `GET api/SolarWeb/{day|month|year|all}/{production|consumption|returnofinvestment|expense}/{yyyy-MM-dd?}`,
-  role User. The date defaults to the system's today. Enums bind by name, case does not matter.
+- `GET api/SolarWeb/{day|month|year|all}/{production|consumption|returnofinvestment|expense|consumers}/{yyyy-MM-dd?}`,
+  role User; `day` with `returnofinvestment`, `expense` or `consumers` is a 400. The date defaults to the system's today. Enums bind by name, case does not matter.
 
 `SolarWebServiceTests` pins all of this with a settable clock, a fake client and an in-memory store;
 `SolarWebHistoryStoreTests` uses a real SQLite file in the temp folder. `FakeSolarWebClient.Lag` is how far the

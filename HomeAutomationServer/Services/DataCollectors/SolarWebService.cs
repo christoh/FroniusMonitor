@@ -7,7 +7,8 @@ namespace De.Hochstaetter.HomeAutomationServer.Services.DataCollectors;
 /// <remarks>
 ///     <para>
 ///         The running periods are polled: every <see cref="SolarWebParameters.RefreshRate" /> the service reads
-///         today, this month, this year and the whole history in every view, and the periods that ended less than
+///         today, this month, this year and the whole history in every view the period has (the consumers and the two
+///         Premium views have no day chart), and the periods that ended less than
 ///         <see cref="SolarWebParameters.FinalAfter" /> ago as long as their charts are not complete, so that the
 ///         cache holds a period whole once it is over. Solar.web can be hours behind the inverter: a day is complete
 ///         once every measured series of its chart has a value in the day's last five minutes
@@ -144,9 +145,9 @@ public sealed class SolarWebService(
     {
         var settings = Configured();
 
-        if (interval == SolarWebInterval.Day && view.IsPremium())
+        if (interval == SolarWebInterval.Day && !view.HasDayChart())
         {
-            throw new ArgumentException($"Solar.web has no day chart of {view}; that view exists for a month, a year and the whole history", nameof(view));
+            throw new ArgumentException($"There is no day chart of {view}; that view exists for a month, a year and the whole history", nameof(view));
         }
 
         return FetchChartAsync(settings, interval, view, SolarWebPeriod.Normalize(interval, date), IsGoodEnoughForAClient, token);
@@ -167,7 +168,7 @@ public sealed class SolarWebService(
     /// </summary>
     /// <remarks>
     ///     The witness of a month or a year is the production day chart of its last day, read here once for all
-    ///     four views. It is in the cache because the tick reads the days before the months and the years, so in
+    ///     its views. It is in the cache because the tick reads the days before the months and the years, so in
     ///     the tick that finds the last day complete the month's chart is read after it, and is complete with it.
     /// </remarks>
     private async Task<Func<SolarWebChart, bool>> TickPredicateAsync(SolarWebSettings settings, SolarWebInterval interval, DateOnly period, CancellationToken token)
@@ -301,7 +302,7 @@ public sealed class SolarWebService(
             {
                 var isGoodEnough = await TickPredicateAsync(settings, interval, period, token).ConfigureAwait(false);
 
-                foreach (var view in Enum.GetValues<SolarWebView>().Where(v => interval != SolarWebInterval.Day || !v.IsPremium()))
+                foreach (var view in Enum.GetValues<SolarWebView>().Where(v => interval != SolarWebInterval.Day || v.HasDayChart()))
                 {
                     if (token.IsCancellationRequested || UnavailableUntil != null || loginFailure != null)
                     {

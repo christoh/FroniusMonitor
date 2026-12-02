@@ -1,9 +1,12 @@
 using De.Hochstaetter.Fronius.Models.Events;
+using De.Hochstaetter.HomeAutomationServer.Controllers;
 using De.Hochstaetter.HomeAutomationServer.Models.Settings;
 using De.Hochstaetter.HomeAutomationServer.Models.SolarWeb;
 using De.Hochstaetter.HomeAutomationServer.Services;
 using De.Hochstaetter.HomeAutomationServer.Services.DataCollectors;
 using De.Hochstaetter.HomeAutomationServerTests.UnitTests.Fakes;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Options;
 
 namespace De.Hochstaetter.HomeAutomationServerTests.UnitTests;
@@ -231,43 +234,48 @@ public sealed class SolarWebServiceTests : IDisposable
         await service.StartAsync(TestContext.Current.CancellationToken);
 
         // The first tick fills the cache: today in its two views, this month, this year and the whole history in all
-        // four, and the two days before today, which ended less than two days ago and which nothing had read yet.
-        // Last month and last year ended long ago: what the cache has not got of them, a client fetches when it asks.
+        // five - the four of the chart page and the consumers -, and the two days before today, which ended less than
+        // two days ago and which nothing had read yet: 3 days x 2 + 3 x 5 = 21. Last month and last year ended long
+        // ago: what the cache has not got of them, a client fetches when it asks.
         await service.TickAsync(TestContext.Current.CancellationToken);
         Assert.Equal(1, client.FirmwareRequests);
-        Assert.Equal(18, client.Requests);
-        Assert.DoesNotContain(client.Asked, a => a.Interval == SolarWebInterval.Day && a.View.IsPremium());
+        Assert.Equal(21, client.Requests);
+        Assert.DoesNotContain(client.Asked, a => a.Interval == SolarWebInterval.Day && !a.View.HasDayChart());
+        Assert.Contains((SolarWebInterval.Month, SolarWebView.Consumers, new DateOnly(2026, 9, 1)), client.Asked);
+        Assert.Contains((SolarWebInterval.Year, SolarWebView.Consumers, new DateOnly(2026, 1, 1)), client.Asked);
+        Assert.Single(client.Asked, a => a.Interval == SolarWebInterval.All && a.View == SolarWebView.Consumers);
         Assert.Equal(2, client.Asked.Count(a => a == (SolarWebInterval.Day, a.View, today)));
         Assert.Contains((SolarWebInterval.Day, SolarWebView.Consumption, today.AddDays(-1)), client.Asked);
         Assert.Contains((SolarWebInterval.Day, SolarWebView.Production, today.AddDays(-2)), client.Asked);
         Assert.DoesNotContain(client.Asked, a => a.Interval == SolarWebInterval.Day && a.Date == today.AddDays(-3));
         Assert.DoesNotContain(client.Asked, a => a.Interval == SolarWebInterval.Month && a.Date == new DateOnly(2026, 8, 1));
         Assert.DoesNotContain(client.Asked, a => a.Interval == SolarWebInterval.Year && a.Date == new DateOnly(2025, 1, 1));
-        Assert.Equal(4, client.Asked.Count(a => a.Interval == SolarWebInterval.All));
+        Assert.Equal(5, client.Asked.Count(a => a.Interval == SolarWebInterval.All));
 
-        // The next tick reads the running periods only: the two days before today came back complete, with the 23:55 slot.
+        // The next tick reads the running periods only: the two days before today came back complete, with the 23:55
+        // slot. Today in two views, the month, the year and the whole history in five: 17.
         clock.Now = noon.AddMinutes(15);
         await service.TickAsync(TestContext.Current.CancellationToken);
-        Assert.Equal(32, client.Requests);
+        Assert.Equal(38, client.Requests);
 
         // A client meanwhile is served what the last tick read, without a request of its own.
         var chart = await service.GetChartAsync(SolarWebInterval.Month, SolarWebView.Production, today, TestContext.Current.CancellationToken);
         Assert.Equal(noon.AddMinutes(15).UtcDateTime, chart.FetchedUtc);
-        Assert.Equal(32, client.Requests);
+        Assert.Equal(38, client.Requests);
 
         // Midnight in Berlin passes (22:00 UTC). The tick reads the new day, and the day that has just ended once
         // more, because the chart in the cache ends where the day stood at the last tick; this Solar.web has no lag,
-        // so that read is complete and the day is left alone from then on.
+        // so that read is complete and the day is left alone from then on. Two days in two views and 15: 19.
         clock.Now = new DateTimeOffset(2026, 9, 20, 22, 5, 0, TimeSpan.Zero);
         await service.TickAsync(TestContext.Current.CancellationToken);
-        Assert.Equal(48, client.Requests);
-        Assert.Equal(2, client.Asked.Skip(32).Count(a => a.Interval == SolarWebInterval.Day && a.Date == today));
-        Assert.Equal(2, client.Asked.Skip(32).Count(a => a.Interval == SolarWebInterval.Day && a.Date == today.AddDays(1)));
+        Assert.Equal(57, client.Requests);
+        Assert.Equal(2, client.Asked.Skip(38).Count(a => a.Interval == SolarWebInterval.Day && a.Date == today));
+        Assert.Equal(2, client.Asked.Skip(38).Count(a => a.Interval == SolarWebInterval.Day && a.Date == today.AddDays(1)));
 
         clock.Now = new DateTimeOffset(2026, 9, 20, 22, 20, 0, TimeSpan.Zero);
         await service.TickAsync(TestContext.Current.CancellationToken);
-        Assert.Equal(62, client.Requests);
-        Assert.DoesNotContain(client.Asked.Skip(48), a => a.Interval == SolarWebInterval.Day && a.Date == today);
+        Assert.Equal(74, client.Requests);
+        Assert.DoesNotContain(client.Asked.Skip(57), a => a.Interval == SolarWebInterval.Day && a.Date == today);
     }
 
     [Fact]
@@ -279,32 +287,33 @@ public sealed class SolarWebServiceTests : IDisposable
         clock.Now = midnight.AddMinutes(5);
         await service.StartAsync(TestContext.Current.CancellationToken);
 
-        // Yesterday comes back without its last slot, the day before with it.
+        // Yesterday comes back without its last slot, the day before with it. Three days in two views and 15: 21.
         await service.TickAsync(TestContext.Current.CancellationToken);
-        Assert.Equal(18, client.Requests);
+        Assert.Equal(21, client.Requests);
 
         // A client asking for yesterday is served the incomplete chart - the cache is what is served - without a request.
         clock.Now = midnight.AddMinutes(10);
         await service.GetChartAsync(SolarWebInterval.Day, SolarWebView.Production, today, TestContext.Current.CancellationToken);
-        Assert.Equal(18, client.Requests);
+        Assert.Equal(21, client.Requests);
 
-        // Every tick reads yesterday again while its last slot is missing...
+        // Every tick reads yesterday again while its last slot is missing: today and yesterday in two views and 15.
         clock.Now = midnight.AddMinutes(20);
         await service.TickAsync(TestContext.Current.CancellationToken);
-        Assert.Equal(34, client.Requests);
+        Assert.Equal(40, client.Requests);
         clock.Now = midnight.AddHours(2).AddMinutes(55);
         await service.TickAsync(TestContext.Current.CancellationToken);
-        Assert.Equal(50, client.Requests);
+        Assert.Equal(59, client.Requests);
         Assert.Equal(6, client.Asked.Count(a => a.Interval == SolarWebInterval.Day && a.Date == today));
 
-        // ...and once more when it has arrived, which is the read that completes it; then it is left alone.
+        // ...and once more when it has arrived, which is the read that completes it; then it is left alone: today in
+        // two views and 15.
         clock.Now = midnight.AddHours(3).AddMinutes(5);
         await service.TickAsync(TestContext.Current.CancellationToken);
-        Assert.Equal(66, client.Requests);
+        Assert.Equal(78, client.Requests);
         clock.Now = midnight.AddHours(3).AddMinutes(20);
         await service.TickAsync(TestContext.Current.CancellationToken);
-        Assert.Equal(80, client.Requests);
-        Assert.DoesNotContain(client.Asked.Skip(66), a => a.Interval == SolarWebInterval.Day && a.Date == today);
+        Assert.Equal(95, client.Requests);
+        Assert.DoesNotContain(client.Asked.Skip(78), a => a.Interval == SolarWebInterval.Day && a.Date == today);
     }
 
     [Fact]
@@ -317,34 +326,37 @@ public sealed class SolarWebServiceTests : IDisposable
         clock.Now = new DateTimeOffset(2026, 9, 30, 10, 0, 0, TimeSpan.Zero);
         await service.StartAsync(TestContext.Current.CancellationToken);
         await service.TickAsync(TestContext.Current.CancellationToken);
-        Assert.Equal(18, client.Requests);
+        Assert.Equal(21, client.Requests);
 
-        // October. The tick reads the last day of September again, and September in all four views, because its
+        // October. The tick reads the last day of September again, and September in all five views, because its
         // chart was read at noon while the month was still running - and again while the last day's slot is missing.
+        // 1 October and 30 September in two views, October and September in five, the year and the whole history in
+        // five: 24.
         clock.Now = midnight.AddMinutes(5);
         await service.TickAsync(TestContext.Current.CancellationToken);
-        Assert.Equal(38, client.Requests);
-        Assert.Equal(2, client.Asked.Skip(18).Count(a => a.Interval == SolarWebInterval.Day && a.Date == lastDay));
-        Assert.Equal(4, client.Asked.Skip(18).Count(a => a.Interval == SolarWebInterval.Month && a.Date == new DateOnly(2026, 9, 1)));
-        Assert.DoesNotContain(client.Asked.Skip(18), a => a.Interval == SolarWebInterval.Year && a.Date == new DateOnly(2025, 1, 1));
+        Assert.Equal(45, client.Requests);
+        Assert.Equal(2, client.Asked.Skip(21).Count(a => a.Interval == SolarWebInterval.Day && a.Date == lastDay));
+        Assert.Equal(5, client.Asked.Skip(21).Count(a => a.Interval == SolarWebInterval.Month && a.Date == new DateOnly(2026, 9, 1)));
+        Assert.DoesNotContain(client.Asked.Skip(21), a => a.Interval == SolarWebInterval.Year && a.Date == new DateOnly(2025, 1, 1));
 
         clock.Now = midnight.AddMinutes(20);
         await service.TickAsync(TestContext.Current.CancellationToken);
-        Assert.Equal(58, client.Requests);
+        Assert.Equal(69, client.Requests);
 
-        // The last slot has arrived: the last day is complete, September is read once more after it, and both are done.
+        // The last slot has arrived: the last day is complete, September is read once more after it, and both are
+        // done. The tick after that: 1 October in two views, October, the year and the whole history in five: 17.
         clock.Now = midnight.AddHours(3).AddMinutes(5);
         await service.TickAsync(TestContext.Current.CancellationToken);
-        Assert.Equal(78, client.Requests);
+        Assert.Equal(93, client.Requests);
         clock.Now = midnight.AddHours(3).AddMinutes(20);
         await service.TickAsync(TestContext.Current.CancellationToken);
-        Assert.Equal(92, client.Requests);
-        Assert.DoesNotContain(client.Asked.Skip(78), a => a.Date == lastDay || a.Interval == SolarWebInterval.Month && a.Date == new DateOnly(2026, 9, 1));
+        Assert.Equal(110, client.Requests);
+        Assert.DoesNotContain(client.Asked.Skip(93), a => a.Date == lastDay || a.Interval == SolarWebInterval.Month && a.Date == new DateOnly(2026, 9, 1));
 
         // The September chart in the cache is the one read after the last day's chart was complete.
         var september = await service.GetChartAsync(SolarWebInterval.Month, SolarWebView.Production, new DateOnly(2026, 9, 15), TestContext.Current.CancellationToken);
         Assert.Equal(midnight.AddHours(3).AddMinutes(5).UtcDateTime, september.FetchedUtc);
-        Assert.Equal(92, client.Requests);
+        Assert.Equal(110, client.Requests);
     }
 
     [Fact]
@@ -355,21 +367,23 @@ public sealed class SolarWebServiceTests : IDisposable
         clock.Now = new DateTimeOffset(2026, 12, 31, 11, 0, 0, TimeSpan.Zero);
         await service.StartAsync(TestContext.Current.CancellationToken);
         await service.TickAsync(TestContext.Current.CancellationToken);
-        Assert.Equal(18, client.Requests);
+        Assert.Equal(21, client.Requests);
 
         // 2027. The tick reads 31 December once more - complete, this Solar.web has no lag - and December and 2026
-        // after it, in all four views each.
+        // after it, in all five views each: two days in two views, two months, two years and the whole history in
+        // five: 29.
         clock.Now = midnight.AddMinutes(5);
         await service.TickAsync(TestContext.Current.CancellationToken);
-        Assert.Equal(42, client.Requests);
-        Assert.Equal(4, client.Asked.Skip(18).Count(a => a.Interval == SolarWebInterval.Month && a.Date == new DateOnly(2026, 12, 1)));
-        Assert.Equal(4, client.Asked.Skip(18).Count(a => a.Interval == SolarWebInterval.Year && a.Date == new DateOnly(2026, 1, 1)));
-        Assert.Equal(4, client.Asked.Skip(18).Count(a => a.Interval == SolarWebInterval.Year && a.Date == new DateOnly(2027, 1, 1)));
+        Assert.Equal(50, client.Requests);
+        Assert.Equal(5, client.Asked.Skip(21).Count(a => a.Interval == SolarWebInterval.Month && a.Date == new DateOnly(2026, 12, 1)));
+        Assert.Equal(5, client.Asked.Skip(21).Count(a => a.Interval == SolarWebInterval.Year && a.Date == new DateOnly(2026, 1, 1)));
+        Assert.Equal(5, client.Asked.Skip(21).Count(a => a.Interval == SolarWebInterval.Year && a.Date == new DateOnly(2027, 1, 1)));
 
+        // Then only the running periods: 1 January in two views, January, 2027 and the whole history in five: 17.
         clock.Now = midnight.AddMinutes(20);
         await service.TickAsync(TestContext.Current.CancellationToken);
-        Assert.Equal(56, client.Requests);
-        Assert.DoesNotContain(client.Asked.Skip(42), a => a.Date.Year == 2026);
+        Assert.Equal(67, client.Requests);
+        Assert.DoesNotContain(client.Asked.Skip(50), a => a.Date.Year == 2026);
     }
 
     [Fact]
@@ -378,24 +392,27 @@ public sealed class SolarWebServiceTests : IDisposable
         client.IsPremiumLocked = true;
         await service.StartAsync(TestContext.Current.CancellationToken);
         await service.TickAsync(TestContext.Current.CancellationToken);
-        Assert.Equal(18, client.Requests);
+        Assert.Equal(21, client.Requests);
 
         // The next tick leaves the six locked views alone: two each for the month, the year and the whole history.
+        // Today in two views and three views each of those three: 11. The consumers are not locked - the client
+        // clears the flag Solar.web sets on every analysis answer - and are read like production and consumption.
         clock.Now = noon.AddMinutes(15);
         await service.TickAsync(TestContext.Current.CancellationToken);
-        Assert.Equal(26, client.Requests);
-        Assert.DoesNotContain(client.Asked.Skip(18), a => a.View.IsPremium());
+        Assert.Equal(32, client.Requests);
+        Assert.DoesNotContain(client.Asked.Skip(21), a => a.View.IsPremium());
+        Assert.Equal(3, client.Asked.Skip(21).Count(a => a.View == SolarWebView.Consumers));
 
         // A client gets Solar.web's placeholder from the cache, without a request.
         var locked = await service.GetChartAsync(SolarWebInterval.Month, SolarWebView.Expense, today, TestContext.Current.CancellationToken);
         Assert.True(locked.IsPremiumFeature);
-        Assert.Equal(26, client.Requests);
+        Assert.Equal(32, client.Requests);
 
         // A day later they are tried again - the account may have Premium by now, and here it has.
         client.IsPremiumLocked = false;
         clock.Now = noon.AddDays(1).AddMinutes(15);
         await service.TickAsync(TestContext.Current.CancellationToken);
-        Assert.Equal(6, client.Asked.Skip(26).Count(a => a.View.IsPremium()));
+        Assert.Equal(6, client.Asked.Skip(32).Count(a => a.View.IsPremium()));
         Assert.False((await service.GetChartAsync(SolarWebInterval.Month, SolarWebView.Expense, today, TestContext.Current.CancellationToken)).IsPremiumFeature);
     }
 
@@ -444,7 +461,7 @@ public sealed class SolarWebServiceTests : IDisposable
 
         // The tick reads everything else, yesterday above all, and the failing chart is tried again next time.
         await service.TickAsync(TestContext.Current.CancellationToken);
-        Assert.Equal(18, client.Requests);
+        Assert.Equal(21, client.Requests);
         Assert.NotNull(await store.GetChartAsync(PvSystemId, SolarWebInterval.Day, SolarWebView.Consumption, today, TestContext.Current.CancellationToken));
         Assert.NotNull(await store.GetChartAsync(PvSystemId, SolarWebInterval.Day, SolarWebView.Production, today.AddDays(-1), TestContext.Current.CancellationToken));
         Assert.NotNull(await store.GetChartAsync(PvSystemId, SolarWebInterval.All, SolarWebView.Expense, DateOnly.MinValue, TestContext.Current.CancellationToken));
@@ -621,17 +638,35 @@ public sealed class SolarWebServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task A_premium_view_has_no_day_chart_and_solar_web_is_not_asked_for_one()
+    public async Task A_premium_view_and_the_consumers_have_no_day_chart_and_solar_web_is_not_asked_for_one()
     {
         await service.StartAsync(TestContext.Current.CancellationToken);
 
         await Assert.ThrowsAsync<ArgumentException>(() => service.GetChartAsync(SolarWebInterval.Day, SolarWebView.ReturnOfInvestment, today, TestContext.Current.CancellationToken));
         await Assert.ThrowsAsync<ArgumentException>(() => service.GetChartAsync(SolarWebInterval.Day, SolarWebView.Expense, today, TestContext.Current.CancellationToken));
+        await Assert.ThrowsAsync<ArgumentException>(() => service.GetChartAsync(SolarWebInterval.Day, SolarWebView.Consumers, today, TestContext.Current.CancellationToken));
         Assert.Equal(0, client.Requests);
 
         await service.GetChartAsync(SolarWebInterval.Month, SolarWebView.ReturnOfInvestment, today, TestContext.Current.CancellationToken);
         await service.GetChartAsync(SolarWebInterval.All, SolarWebView.Expense, today, TestContext.Current.CancellationToken);
-        Assert.Equal(2, client.Requests);
+        var consumers = await service.GetChartAsync(SolarWebInterval.Year, SolarWebView.Consumers, today, TestContext.Current.CancellationToken);
+        Assert.Equal(3, client.Requests);
+        Assert.Equal(new DateOnly(2026, 1, 1), consumers.Period);
+        Assert.Equal("Fridge", Assert.Single(consumers.Series).Name);
+    }
+
+    [Fact]
+    public async Task The_controller_answers_400_for_a_day_chart_of_the_consumers()
+    {
+        await service.StartAsync(TestContext.Current.CancellationToken);
+        var controller = new SolarWebController(service, NullLogger<SolarWebController>.Instance) { ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() } };
+
+        var answer = await controller.GetChart(SolarWebInterval.Day, SolarWebView.Consumers, today, TestContext.Current.CancellationToken);
+        Assert.IsType<BadRequestObjectResult>(answer);
+
+        var month = await controller.GetChart(SolarWebInterval.Month, SolarWebView.Consumers, today, TestContext.Current.CancellationToken);
+        Assert.Equal(SolarWebView.Consumers, Assert.IsType<SolarWebChart>(Assert.IsType<OkObjectResult>(month).Value).View);
+        Assert.Equal(1, client.Requests);
     }
 
     [Fact]

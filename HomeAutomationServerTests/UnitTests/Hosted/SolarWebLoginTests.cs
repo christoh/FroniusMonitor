@@ -41,6 +41,8 @@ public sealed class SolarWebLoginTests : IAsyncLifetime
     private bool maintenance;
     private bool blocked;
     private string? lastLoginBody;
+    private readonly List<QueryString> analysisRequests = [];
+    private bool noConsumers;
 
     public async ValueTask InitializeAsync()
     {
@@ -89,6 +91,24 @@ public sealed class SolarWebLoginTests : IAsyncLifetime
             }
 
             return Results.Content(ChartJson, "application/json; charset=utf-8");
+        });
+
+        // The analysis page: without devices= the device list and no series, with them the consumers' chart.
+        app.MapGet("/Chart/GetAnalysisChart", (HttpContext context) =>
+        {
+            if (context.Request.Cookies["SolarWebSession"] != "yes")
+            {
+                return Results.Redirect($"/Account/ExternalLogin?ReturnUrl={Uri.EscapeDataString(context.Request.Path + context.Request.QueryString)}");
+            }
+
+            analysisRequests.Add(context.Request.QueryString);
+
+            if (noConsumers)
+            {
+                return Results.Content("""{"isPremiumFeature":true,"settings":{},"specialView":"error","title":"November 2026","deviceChannels":{"channels":[],"devices":[]}}""", "application/json; charset=utf-8");
+            }
+
+            return Results.Content(context.Request.Query.ContainsKey("devices") ? SolarWebConsumersParserTests.Month : SolarWebConsumersParserTests.MonthWithoutDevices, "application/json; charset=utf-8");
         });
 
         app.MapGet("/Firmware/GetComponentUpdateInfos", (HttpContext context) =>
@@ -287,11 +307,79 @@ public sealed class SolarWebLoginTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task The_consumers_are_asked_for_with_every_consumer_device_after_the_device_list_and_the_list_is_kept_for_a_day()
+    {
+        var chart = await client.GetChartAsync(settings, SolarWebInterval.Month, SolarWebView.Consumers, new DateOnly(2026, 11, 15), TestContext.Current.CancellationToken);
+
+        // Logged in like any other chart; the first request learns the devices, the second asks for the consumers.
+        Assert.Equal(1, loginPosts);
+        Assert.Equal(2, analysisRequests.Count);
+        var listing = Query(analysisRequests[0]);
+        Assert.False(listing.ContainsKey("devices"));
+        var asked = Query(analysisRequests[1]);
+        Assert.Equal([SolarWebConsumersParserTests.WallboxId, SolarWebConsumersParserTests.FridgeId, SolarWebConsumersParserTests.WasherId], asked["devices"].ToArray());
+        Assert.Equal(["wattpilotenergy", "subenergyload"], asked["channels"].ToArray());
+        Assert.Equal("month", asked["interval"].ToString());
+        Assert.Equal(PvSystemId, asked["pvSystemId"].ToString());
+        Assert.Equal(["2026", "11", "15"], new[] { asked["year"].ToString(), asked["month"].ToString(), asked["day"].ToString() });
+        Assert.Equal("false", asked["compareView"].ToString());
+        Assert.Equal("false", asked["kwhkwpView"].ToString());
+
+        Assert.Equal(SolarWebView.Consumers, chart.View);
+        Assert.Equal(new DateOnly(2026, 11, 1), chart.Period);
+        Assert.False(chart.IsPremiumFeature);
+        Assert.Equal(["Garage wallbox", "Fridge"], chart.Series.Select(s => s.Name));
+
+        // The next chart, another interval, uses the list in memory: one request.
+        await client.GetChartAsync(settings, SolarWebInterval.Year, SolarWebView.Consumers, new DateOnly(2026, 11, 15), TestContext.Current.CancellationToken);
+        Assert.Equal(3, analysisRequests.Count);
+        Assert.True(Query(analysisRequests[2]).ContainsKey("devices"));
+        Assert.Equal("year", Query(analysisRequests[2])["interval"].ToString());
+
+        // A day later the list is read again.
+        clock.Now = clock.Now.AddDays(1);
+        await client.GetChartAsync(settings, SolarWebInterval.All, SolarWebView.Consumers, new DateOnly(2026, 11, 15), TestContext.Current.CancellationToken);
+        Assert.Equal(5, analysisRequests.Count);
+        Assert.False(Query(analysisRequests[3]).ContainsKey("devices"));
+
+        // So it is for another PV system.
+        settings.PvSystemId = "7a6b5c4d-3e2f-4a1b-9c8d-7e6f5a4b3c2d";
+        await client.GetChartAsync(settings, SolarWebInterval.Month, SolarWebView.Consumers, new DateOnly(2026, 11, 15), TestContext.Current.CancellationToken);
+        Assert.Equal(7, analysisRequests.Count);
+        Assert.False(Query(analysisRequests[5]).ContainsKey("devices"));
+        Assert.Equal(settings.PvSystemId, Query(analysisRequests[6])["pvSystemId"].ToString());
+    }
+
+    [Fact]
+    public async Task A_system_without_consumers_gets_an_empty_chart_and_there_is_no_day_chart_of_the_consumers()
+    {
+        noConsumers = true;
+        var chart = await client.GetChartAsync(settings, SolarWebInterval.Month, SolarWebView.Consumers, new DateOnly(2026, 11, 15), TestContext.Current.CancellationToken);
+
+        Assert.Empty(chart.Series);
+        Assert.False(chart.IsPremiumFeature);
+        Assert.Equal("November 2026", chart.Title);
+        Assert.Single(analysisRequests);
+
+        // An empty list is not kept: a consumer may turn up any time, and the listing is the answer anyway.
+        await client.GetChartAsync(settings, SolarWebInterval.Month, SolarWebView.Consumers, new DateOnly(2026, 11, 15), TestContext.Current.CancellationToken);
+        Assert.Equal(2, analysisRequests.Count);
+
+        await Assert.ThrowsAsync<ArgumentException>(() => client.GetChartAsync(settings, SolarWebInterval.Day, SolarWebView.Consumers, new DateOnly(2026, 11, 15), TestContext.Current.CancellationToken));
+        Assert.Equal(2, analysisRequests.Count);
+    }
+
+    private static Dictionary<string, Microsoft.Extensions.Primitives.StringValues> Query(QueryString query) => Microsoft.AspNetCore.WebUtilities.QueryHelpers.ParseQuery(query.Value);
+
+    [Fact]
     public void The_addresses_are_the_ones_the_solar_web_pages_request()
     {
         var settings = new SolarWebSettings { PvSystemId = PvSystemId };
         var uri = SolarWebClient.ChartUri(settings, SolarWebInterval.Year, SolarWebView.ReturnOfInvestment, new DateOnly(2026, 9, 20));
         Assert.Equal($"https://www.solarweb.com/Chart/GetChartNew?pvSystemId={PvSystemId}&year=2026&month=9&day=20&interval=year&view=returnofinvestment", uri.ToString());
         Assert.Equal($"https://www.solarweb.com/Firmware/GetComponentUpdateInfos?pvSystemId={PvSystemId}", SolarWebClient.FirmwareUri(settings).ToString());
+        Assert.Equal(
+            $"https://www.solarweb.com/Chart/GetAnalysisChart?pvSystemId={PvSystemId}&year=2026&month=11&day=1&interval=month&channels=wattpilotenergy&channels=subenergyload&devices=a&devices=b&compareView=false&kwhkwpView=false",
+            SolarWebClient.AnalysisChartUri(settings, SolarWebInterval.Month, new DateOnly(2026, 11, 1), ["a", "b"]).ToString());
     }
 }

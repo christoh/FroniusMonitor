@@ -58,6 +58,11 @@ internal sealed class FakeSolarWebClient(TimeProvider clock) : ISolarWebClient
             throw failure;
         }
 
+        if (view == SolarWebView.Consumers && interval == SolarWebInterval.Day)
+        {
+            throw new ArgumentException("There is no day chart of the consumers", nameof(interval));
+        }
+
         var period = SolarWebPeriod.Normalize(interval, date);
         var now = clock.GetUtcNow().UtcDateTime;
 
@@ -83,7 +88,11 @@ internal sealed class FakeSolarWebClient(TimeProvider clock) : ISolarWebClient
             IsPremiumFeature = IsPremiumLocked && view.IsPremium(),
             Title = period.ToString("yyyy-MM-dd"),
             SumValue = $"{Requests} kWh",
-            Series = [new SolarWebSeries { Id = "FromGenToGrid", Name = "Energie ins Netz eingespeist", Unit = "kWh", ChartType = "column", Points = [new SolarWebPoint { TimeUtc = lastPoint, Value = Requests }] }],
+            // The consumers come normalised the way SolarWebClient hands them over: the device part of the id, the
+            // device's name, positive values.
+            Series = view == SolarWebView.Consumers
+                ? [new SolarWebSeries { Id = "92E6P1flk0O0puwV_bl_fA", Name = "Fridge", Unit = "kWh", ChartType = "column", Points = [new SolarWebPoint { TimeUtc = lastPoint, Value = Requests }] }]
+                : [new SolarWebSeries { Id = "FromGenToGrid", Name = "Energie ins Netz eingespeist", Unit = "kWh", ChartType = "column", Points = [new SolarWebPoint { TimeUtc = lastPoint, Value = Requests }] }],
         });
     }
 }

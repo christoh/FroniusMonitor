@@ -32,9 +32,16 @@ public sealed class SolarWebClient : ISolarWebClient, IDisposable
     /// <summary>The login form, the code post-back, and one page in between are three; more than that is a page the flow does not know.</summary>
     private const int MaxFormHops = 4;
 
+    /// <summary>How long the list of consumer devices is used before it is read again: a new sub-meter shows up within a day.</summary>
+    public static readonly TimeSpan ConsumerDevicesLifetime = TimeSpan.FromDays(1);
+
+    /// <summary>The channels of the analysis page that are the consumers: the Wattpilot's energy and the sub-meters' consumption.</summary>
+    private static readonly string[] consumerChannels = ["wattpilotenergy", "subenergyload"];
+
     private readonly ILogger<SolarWebClient> logger;
     private readonly HttpClient client;
     private readonly TimeProvider clock;
+    private ConsumerDevices? consumerDevices;
 
     public SolarWebClient(ILogger<SolarWebClient> logger) : this(logger, CreateHandler(), null)
     {
@@ -65,8 +72,53 @@ public sealed class SolarWebClient : ISolarWebClient, IDisposable
 
     public async Task<SolarWebChart> GetChartAsync(SolarWebSettings settings, SolarWebInterval interval, SolarWebView view, DateOnly date, CancellationToken token = default)
     {
+        if (view == SolarWebView.Consumers)
+        {
+            return await GetConsumersChartAsync(settings, interval, date, token).ConfigureAwait(false);
+        }
+
         var json = await GetJsonAsync(settings, ChartUri(settings, interval, view, date), token).ConfigureAwait(false);
         return SolarWebChartParser.Parse(json, settings.PvSystemId, interval, view, SolarWebPeriod.Normalize(interval, date), clock.GetUtcNow().UtcDateTime);
+    }
+
+    /// <summary>
+    ///     The <see cref="SolarWebView.Consumers" /> chart from the analysis page. Solar.web answers a month, a year
+    ///     or the whole history only with <c>devices=</c>, and the device ids come from an answer without them, so the
+    ///     list is read first where the one in memory is older than <see cref="ConsumerDevicesLifetime" />, belongs to
+    ///     another PV system, or is empty. A system without consumers gets a chart without series.
+    /// </summary>
+    private async Task<SolarWebChart> GetConsumersChartAsync(SolarWebSettings settings, SolarWebInterval interval, DateOnly date, CancellationToken token)
+    {
+        if (interval == SolarWebInterval.Day)
+        {
+            throw new ArgumentException($"There is no day chart of {SolarWebView.Consumers}", nameof(interval));
+        }
+
+        var period = SolarWebPeriod.Normalize(interval, date);
+        var devices = consumerDevices;
+
+        if (devices == null || devices.PvSystemId != settings.PvSystemId || devices.Ids.Count == 0 || clock.GetUtcNow() - devices.ReadAt >= ConsumerDevicesLifetime)
+        {
+            var listing = await GetJsonAsync(settings, AnalysisChartUri(settings, interval, date, []), token).ConfigureAwait(false);
+            devices = new ConsumerDevices(settings.PvSystemId, clock.GetUtcNow(), SolarWebConsumersParser.ConsumerDeviceIds(listing));
+            consumerDevices = devices;
+
+            if (logger.IsEnabled(LogLevel.Information))
+            {
+                logger.LogInformation("Solar.web lists {Count} consumer devices for PV system {PvSystemId}", devices.Ids.Count, settings.PvSystemId);
+            }
+
+            if (devices.Ids.Count == 0)
+            {
+                // Nothing to ask for: the answer without devices has no series, and that is the chart.
+                var empty = SolarWebConsumersParser.Parse(listing, settings.PvSystemId, interval, period, clock.GetUtcNow().UtcDateTime);
+                empty.Series.Clear();
+                return empty;
+            }
+        }
+
+        var json = await GetJsonAsync(settings, AnalysisChartUri(settings, interval, date, devices.Ids), token).ConfigureAwait(false);
+        return SolarWebConsumersParser.Parse(json, settings.PvSystemId, interval, period, clock.GetUtcNow().UtcDateTime);
     }
 
     public async Task<SolarWebFirmwareStatus> GetFirmwareStatusAsync(SolarWebSettings settings, CancellationToken token = default)
@@ -79,6 +131,26 @@ public sealed class SolarWebClient : ISolarWebClient, IDisposable
     {
         return new Uri(BaseUri(settings), FormattableString.Invariant(
             $"Chart/GetChartNew?pvSystemId={Uri.EscapeDataString(settings.PvSystemId)}&year={date.Year}&month={date.Month}&day={date.Day}&interval={interval.ToQueryValue()}&view={view.ToQueryValue()}"));
+    }
+
+    /// <summary>What the page "Analyse - Historie" asks for the consumer channels of <paramref name="devices" />; without devices it is the request that lists them.</summary>
+    public static Uri AnalysisChartUri(SolarWebSettings settings, SolarWebInterval interval, DateOnly date, IEnumerable<string> devices)
+    {
+        var query = new StringBuilder(FormattableString.Invariant(
+            $"Chart/GetAnalysisChart?pvSystemId={Uri.EscapeDataString(settings.PvSystemId)}&year={date.Year}&month={date.Month}&day={date.Day}&interval={interval.ToQueryValue()}"));
+
+        foreach (var channel in consumerChannels)
+        {
+            query.Append("&channels=").Append(channel);
+        }
+
+        foreach (var device in devices)
+        {
+            query.Append("&devices=").Append(Uri.EscapeDataString(device));
+        }
+
+        query.Append("&compareView=false&kwhkwpView=false");
+        return new Uri(BaseUri(settings), query.ToString());
     }
 
     public static Uri FirmwareUri(SolarWebSettings settings) => new(BaseUri(settings), $"Firmware/GetComponentUpdateInfos?pvSystemId={Uri.EscapeDataString(settings.PvSystemId)}");
@@ -244,4 +316,7 @@ public sealed class SolarWebClient : ISolarWebClient, IDisposable
     private static Uri Resolve(Uri page, string? action) => string.IsNullOrEmpty(action) ? page : new Uri(page, action);
 
     public void Dispose() => client.Dispose();
+
+    /// <summary>The consumer devices of one PV system, and when Solar.web listed them.</summary>
+    private sealed record ConsumerDevices(string PvSystemId, DateTimeOffset ReadAt, IReadOnlyList<string> Ids);
 }

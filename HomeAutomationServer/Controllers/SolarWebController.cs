@@ -6,7 +6,8 @@ namespace De.Hochstaetter.HomeAutomationServer.Controllers;
 /// <summary>
 ///     Solar.web for a client: the charts, <c>GET api/SolarWeb/{interval}/{view}/{date}</c>, for instance
 ///     <c>api/SolarWeb/day/production/2026-09-19</c> or <c>api/SolarWeb/month/expense/2026-09-01</c> (without a
-///     date it is today's period), and the firmware status of the system's components, <c>GET api/SolarWeb/firmware</c>,
+///     date it is today's period; <c>consumers</c> is the energy of each consumer, for a month, a year or <c>all</c>,
+///     and like the Premium views a <c>400</c> for a day), and the firmware status of the system's components, <c>GET api/SolarWeb/firmware</c>,
 ///     which a client asks at start and gets pushed by the hub afterwards. The server caches and paces; see
 ///     <see cref="ISolarWebService" />.
 /// </summary>
