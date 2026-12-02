@@ -32,6 +32,23 @@
                 <Setter Property="Background" Value="Transparent"/>
                 <Setter Property="Template" Value="{StaticResource MenuButtonTemplate}"/>
             </ControlTheme>
+            <!-- What every entry of the Details, Settings and View menus looks like: Fluent's menu entry, roomier. The
+                 two entries of the user menu do not use it and keep Fluent's own. A StaticResource must be defined
+                 before it is used, so each theme is above the ones that are based on it; the flyouts below reach
+                 them for the same reason as the button theme above.
+                 MenuEntryTheme goes to the flyout as its ItemContainerTheme - the View menu's entries are written out,
+                 and a flyout applies its theme to those as well as to the ones it generates. -->
+            <ControlTheme TargetType="{x:Type MenuItem}" x:Key="MenuEntryTheme" BasedOn="{StaticResource {x:Type MenuItem}}">
+                <Setter Property="Padding" Value="8,12"/>
+            </ControlTheme>
+            <!-- An entry that stands for an item of the flyout's ItemsSource: the item is its caption and the parameter
+                 of its command, and an item that is null reads "Unknown". The command is the one thing the menus differ
+                 in, so each flyout adds it to this. x:DataType is object because the items of the two menus have no
+                 common type that a compiled binding of the item itself could use, and it needs none. -->
+            <ControlTheme TargetType="{x:Type MenuItem}" x:Key="ItemMenuEntryTheme" BasedOn="{StaticResource MenuEntryTheme}" x:DataType="{x:Type x:Object}">
+                <Setter Property="Header" Value="{Binding TargetNullValue={x:Static p:Resources.Unknown}}"/>
+                <Setter Property="CommandParameter" Value="{Binding}"/>
+            </ControlTheme>
         </Grid.Resources>
         <Grid.Styles>
             <Style Selector="Button:pointerover">
@@ -46,11 +63,8 @@
                 <Button.Flyout>
                     <MenuFlyout ItemsSource="{Binding UpdateService.DetailDevices}">
                         <MenuFlyout.ItemContainerTheme>
-                            <ControlTheme TargetType="{x:Type MenuItem}" BasedOn="{StaticResource {x:Type MenuItem}}" x:DataType="{x:Type contracts:IKeyedDevice}">
-                                <Setter Property="Header" Value="{Binding TargetNullValue={x:Static p:Resources.Unknown}}"/>
+                            <ControlTheme TargetType="{x:Type MenuItem}" BasedOn="{StaticResource ItemMenuEntryTheme}">
                                 <Setter Property="Command" Value="{ReflectionBinding ((vm:MainViewModel)DataContext)?.ShowDetailsCommand, ElementName=DetailsButton}"/>
-                                <Setter Property="CommandParameter" Value="{Binding}"/>
-                                <Setter Property="Padding" Value="8,12"/>
                             </ControlTheme>
                         </MenuFlyout.ItemContainerTheme>
                     </MenuFlyout>
@@ -61,11 +75,8 @@
                 <Button.Flyout>
                     <MenuFlyout ItemsSource="{Binding SettingsItems}">
                         <MenuFlyout.ItemContainerTheme>
-                            <ControlTheme TargetType="{x:Type MenuItem}" BasedOn="{StaticResource {x:Type MenuItem}}" x:DataType="{x:Type x:Object}">
-                                <Setter Property="Header" Value="{Binding TargetNullValue={x:Static p:Resources.Unknown}}"/>
+                            <ControlTheme TargetType="{x:Type MenuItem}" BasedOn="{StaticResource ItemMenuEntryTheme}">
                                 <Setter Property="Command" Value="{ReflectionBinding ((vm:MainViewModel)DataContext)?.SettingsCommand, ElementName=DetailsButton}"/>
-                                <Setter Property="CommandParameter" Value="{Binding}"/>
-                                <Setter Property="Padding" Value="8,12"/>
                             </ControlTheme>
                         </MenuFlyout.ItemContainerTheme>
                     </MenuFlyout>
@@ -76,15 +87,15 @@
                  has no Help menu. See MainViewModel.ShowPowerFlow, ShowEnergyChart and ShowAbout. -->
             <Button Content="{x:Static p:Resources.View}" Theme="{StaticResource MenuButtonStyle}">
                 <Button.Flyout>
-                    <MenuFlyout>
-                        <MenuItem Header="{x:Static p:Resources.PowerFlow}" Command="{Binding ShowPowerFlowCommand}" Padding="8,12"/>
-                        <MenuItem Header="{x:Static p:Resources.ElectricityPrice}" Command="{Binding ShowEnergyChartCommand}" Padding="8,12"
+                    <MenuFlyout ItemContainerTheme="{StaticResource MenuEntryTheme}">
+                        <MenuItem Header="{x:Static p:Resources.PowerFlow}" Command="{Binding ShowPowerFlowCommand}"/>
+                        <MenuItem Header="{x:Static p:Resources.ElectricityPrice}" Command="{Binding ShowEnergyChartCommand}"
                                   IsVisible="{Binding UpdateService.HasEnergyData}"/>
-                        <MenuItem Header="{x:Static p:Resources.SolarWeb}" Command="{Binding ShowSolarWebChartCommand}" Padding="8,12"
+                        <MenuItem Header="{x:Static p:Resources.SolarWeb}" Command="{Binding ShowSolarWebChartCommand}"
                                   IsVisible="{Binding UpdateService.HasSolarWeb}"/>
-                        <MenuItem Header="{x:Static p:Resources.OpenApiDocument}" Command="{Binding ShowOpenApiDocumentCommand}" Padding="8,12"
+                        <MenuItem Header="{x:Static p:Resources.OpenApiDocument}" Command="{Binding ShowOpenApiDocumentCommand}"
                                   IsVisible="{Binding ShowOpenApiDocumentMenu}"/>
-                        <MenuItem Header="{x:Static p:Resources.About}" Command="{Binding ShowAboutCommand}" Padding="8,12"/>
+                        <MenuItem Header="{x:Static p:Resources.About}" Command="{Binding ShowAboutCommand}"/>
                     </MenuFlyout>
                 </Button.Flyout>
             </Button>

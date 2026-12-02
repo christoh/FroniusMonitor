@@ -2,7 +2,7 @@ using De.Hochstaetter.Fronius.Extensions;
 
 namespace De.Hochstaetter.HomeAutomationClient.ViewModels;
 
-public partial class InverterDetailsViewModel : ViewModelBase
+public partial class InverterDetailsViewModel : GaugePageViewModelBase
 {
     /// <summary>
     /// Typed access to one gauge group switch. Lets <see cref="ShowAll"/> and <see cref="ResetToDefaultCommand"/>
@@ -37,29 +37,20 @@ public partial class InverterDetailsViewModel : ViewModelBase
         new(viewModel => viewModel.OutOfBalance, (viewModel, isOn) => viewModel.OutOfBalance = isOn),
     ];
 
-    private readonly MainViewModel mainViewModel;
-
     /// <summary>
     /// The default state of every gauge group, in the order of <see cref="GroupSwitches"/>. Taken from the property
     /// initializers below, so that <see cref="ResetToDefaultCommand"/> does not repeat them.
     /// </summary>
     private readonly ImmutableArray<bool> defaultGroupValues;
 
-    public InverterDetailsViewModel(MainViewModel mainViewModel)
+    public InverterDetailsViewModel(MainViewModel mainViewModel) : base(mainViewModel)
     {
-        this.mainViewModel = mainViewModel;
-
         // The constructor body runs after all property initializers, so this captures exactly what they declared.
         defaultGroupValues = [..GroupSwitches.Select(groupSwitch => groupSwitch.Get(this))];
     }
 
     [ObservableProperty]
     public partial Gen24System Gen24System { get; set; } = null!;
-
-    /// <summary>
-    /// The gauge settings live on the singleton main view model, next to its switch in DisplaySwitches.
-    /// </summary>
-    public MainViewModel MainViewModel => mainViewModel;
 
     /// <summary>
     /// Turns all gauge groups on or off, and is on itself while every single group is on. There is no

@@ -24,8 +24,7 @@ public static class ViewExtensions
         /// <returns>The view model, or <see langword="null"/> in the designer.</returns>
         public T? UseViewModel<T>() where T : ViewModelBase
         {
-            var viewModel = IoC.TryGetRegistered<T>();
-            view.DataContext = viewModel;
+            var viewModel = view.ShareViewModel<T>();
 
             if (viewModel != null)
             {

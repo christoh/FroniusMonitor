@@ -77,6 +77,20 @@ ViewModelBase          HomeAutomationClient/ViewModels/ViewModelBase.cs   (abstr
 - From `ObservableValidator`: `INotifyDataErrorInfo`, `ValidateProperty`, `ValidateAllProperties`, `HasErrors`,
   `GetErrors` and the `DataAnnotations` attributes.
 
+## GaugePageViewModelBase
+
+`ViewModels/GaugePageViewModelBase.cs` (abstract) sits between `ViewModelBase` and the view models of the pages with
+gauges: `DashboardViewModel`, `InverterDetailsViewModel`, `BatteryDetailsViewModel`, `SmartMeterDetailsViewModel` and
+`WattPilotDetailsViewModel`. It holds the singleton `MainViewModel` it is given and exposes it as `MainViewModel`
+("the gauge settings live on the singleton main view model, next to its switch in `DisplaySwitches`"), once for all
+five. The derived classes keep their own constructors - the container resolves them - and pass the singleton on.
+
+Only `DashboardView` reads that property today (`MainViewModel.ColorAllTicks`, which it needs on the dashboard as
+`MainView` content). The four detail pages do **not**: they get `ColorAllTicks` from an application resource because
+they stand in windows with no `MainView` above them (see "Nothing above a page window is the app" in
+[[DialogSystem.Lifecycle]]), so for them the injected singleton is unused. It was there before the base class and is
+left as it was.
+
 ## Careful: three classes share the name
 
 `FroniusMonitor` (WPF) and `FroniusPhone` (MAUI) have their own `ViewModelBase`, unrelated to this one except that

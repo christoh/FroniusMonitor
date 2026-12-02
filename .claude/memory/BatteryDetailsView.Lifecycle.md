@@ -63,10 +63,7 @@ Uses the shared `DetailsGauge` template from `Styles/Gauges.axaml`. The template
 `Sensors?.Storage?.IsAwake` via `DeviceBackgroundColor` — awake gets the running brush, asleep the neutral one.
 That setter is the only part that differs from the other three detail views.
 
-**`ColorAllTicks` comes from neither this view nor its view model.** The `WrapPanel.GaugeGroups` style in
-`Styles/DetailViews.axaml` sets it from the application resource `MainViewModel.ColorAllTicksResourceKey`, which
-the switch in `DisplaySwitches` writes. A resource and not a binding up the tree, because on the desktop this page stands
-in a window that has no `MainView` above it - see [[DialogSystem.Lifecycle]].
+**`ColorAllTicks` comes from neither this view nor its view model** but from an application resource: see "Nothing above a page window is the app" in [[DialogSystem.Lifecycle]].
 
 ## Known gaps
 

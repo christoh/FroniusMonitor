@@ -32,7 +32,7 @@ public partial class BatteryDetailsView : ContentPage
 resolves `T` with `TryGetRegistered`, sets it as the `DataContext` and starts its `Initialize`, and returns it - or
 `null` in the designer, which a page that keeps the view model in a field has to allow for (`DashboardView`). The
 pages did those lines by hand before, some with `GetRegistered`, which threw in the designer, and some without
-`Initialize`, which would have left one a view model got later unrun. Two kinds of view do not use it: a dialog body
+`Initialize`, which would have left one a view model got later unrun. It is `ShareViewModel<T>()` (below) plus the start, in one place each. Two kinds of view do not use it: a dialog body
 is handed its view model and inherits the start from `DialogView` (see [[DialogSystem.Lifecycle]]), and
 `PowerFlowView` starts its view model on every `Loaded` and stops it on `Unloaded` rather than once.
 

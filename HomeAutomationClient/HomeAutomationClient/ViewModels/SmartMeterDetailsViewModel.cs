@@ -1,6 +1,6 @@
 namespace De.Hochstaetter.HomeAutomationClient.ViewModels;
 
-public partial class SmartMeterDetailsViewModel(IUpdateService updateService, MainViewModel mainViewModel) : ViewModelBase
+public partial class SmartMeterDetailsViewModel(IUpdateService updateService, MainViewModel mainViewModel) : GaugePageViewModelBase(mainViewModel)
 {
     /// <summary>
     /// The meter, its status and the inverter config with the export limits all come from the update service, so
@@ -11,9 +11,4 @@ public partial class SmartMeterDetailsViewModel(IUpdateService updateService, Ma
     /// object (Gen24System.CopyFrom assigns a new Sensors), so a meter handed over once would freeze.
     /// </remarks>
     public IUpdateService UpdateService => updateService;
-
-    /// <summary>
-    /// The gauge settings live on the singleton main view model, next to its switch in DisplaySwitches.
-    /// </summary>
-    public MainViewModel MainViewModel => mainViewModel;
 }

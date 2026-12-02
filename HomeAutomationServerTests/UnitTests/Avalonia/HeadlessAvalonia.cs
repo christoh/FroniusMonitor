@@ -10,7 +10,9 @@ using De.Hochstaetter.Fronius.Extensions;
 using De.Hochstaetter.HomeAutomationClient;
 using De.Hochstaetter.HomeAutomationClient.Contracts;
 using De.Hochstaetter.HomeAutomationClient.Services;
+using De.Hochstaetter.HomeAutomationClient.Services.Presentation;
 using De.Hochstaetter.HomeAutomationClient.ViewModels;
+using De.Hochstaetter.HomeAutomationClient.Views;
 using De.Hochstaetter.HomeAutomationServerTests.UnitTests.Fakes;
 
 namespace De.Hochstaetter.HomeAutomationServerTests.UnitTests;
@@ -182,6 +184,47 @@ public static class HeadlessAvalonia
         var services = TestInjector.CreateServices();
         register?.Invoke(services);
         IoC.Update(services.BuildServiceProvider());
+    }
+
+    /// <summary>
+    /// The desktop head as the tests of the presenters want it: a <see cref="WindowPresenter"/> behind both
+    /// presenter contracts, a transient <see cref="TestPage"/>, and a main window titled "main" for a new window to
+    /// belong to and open in front of, as the real main window is.
+    /// </summary>
+    /// <param name="presenter">The presenter to use, for a test that needs it before the container exists.</param>
+    /// <param name="register">Whatever else the test puts into the container.</param>
+    public static async Task<(WindowPresenter Presenter, Window MainWindow)> StartDesktopAsync(WindowPresenter? presenter = null, Action<IServiceCollection>? register = null)
+    {
+        presenter ??= new WindowPresenter();
+
+        Reset(services =>
+        {
+            services
+                .AddSingleton<IDialogPresenter>(presenter)
+                .AddSingleton<IPagePresenter>(presenter)
+                .AddTransient<TestPage>();
+
+            register?.Invoke(services);
+        });
+
+        var mainWindow = new Window { Title = "main", Width = 400, Height = 300 };
+        mainWindow.Show();
+        await SettleAsync();
+        return (presenter, mainWindow);
+    }
+
+    /// <summary>The window of a dialog or a page that opened with this title; there has to be exactly one.</summary>
+    public static ChildWindow WindowOf(string title) => Windows.OfType<ChildWindow>().Single(window => window.Title == title);
+
+    /// <summary>
+    /// Opens a <see cref="TestPage"/> for a device in a window of its own, the way <c>MainViewModel</c> opens a detail
+    /// page, lets the windows settle and returns the new one - the page is its <see cref="ChildWindow.HostedContent"/>.
+    /// </summary>
+    public static async Task<ChildWindow> ShowPageAsync(WindowPresenter presenter, string title, Action<TestPage>? configure = null, string deviceKey = "device-a")
+    {
+        ((IPagePresenter)presenter).Show<TestPage>(deviceKey, title, page => configure?.Invoke(page));
+        await SettleAsync();
+        return WindowOf(title);
     }
 
     /// <summary>Every window that is open, which is what most of these tests assert on.</summary>

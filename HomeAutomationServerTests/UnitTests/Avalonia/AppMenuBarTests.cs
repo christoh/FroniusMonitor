@@ -3,6 +3,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Controls.Primitives;
+using Avalonia.Layout;
 using Avalonia.LogicalTree;
 using Avalonia.VisualTree;
 using De.Hochstaetter.Fronius.Localization;
@@ -34,35 +35,40 @@ public sealed class AppMenuBarTests
         var presenter = new WindowPresenter();
         var mainViewModel = HeadlessAvalonia.CreateMainViewModel(presenter, presenter);
 
-        HeadlessAvalonia.Reset(services => services
-            .AddSingleton<IDialogPresenter>(presenter)
-            .AddSingleton<IPagePresenter>(presenter)
-            .AddSingleton(mainViewModel)
-            // The chart dialogs resolve it when they are built.
-            .AddSingleton<IUpdateService>(mainViewModel.UpdateService)
-            .AddTransient<TestPage>());
-
         // Logged in, as it is whenever a page or a dialog can be opened from the menu at all; the bars hide
         // themselves before that.
         mainViewModel.IsReady = true;
 
-        var mainWindow = new Window { Title = "main", Width = 400, Height = 300 };
-        mainWindow.Show();
-        await HeadlessAvalonia.SettleAsync();
+        await HeadlessAvalonia.StartDesktopAsync(presenter, services => services
+            .AddSingleton(mainViewModel)
+            // The chart dialogs resolve it when they are built.
+            .AddSingleton<IUpdateService>(mainViewModel.UpdateService));
+
         return (presenter, mainViewModel);
     }
 
-    private static ChildWindow WindowOf(string title) => HeadlessAvalonia.Windows.OfType<ChildWindow>().Single(window => window.Title == title);
-
     private static T? BarOf<T>(Window window) where T : Control => window.GetVisualDescendants().OfType<T>().SingleOrDefault();
+
+    private static AppMenuBar MenuBarOf(Window window) => Assert.IsType<AppMenuBar>(BarOf<AppMenuBar>(window));
+
+    private static DisplaySwitches SwitchesOf(Window window) => Assert.IsType<DisplaySwitches>(BarOf<DisplaySwitches>(window));
+
+    /// <summary>What a dialog window is: no bars, not even asked for, and none built.</summary>
+    private static void AssertHasNoBars(ChildWindow window)
+    {
+        Assert.False(window.ShowsMenuBarAndSwitches);
+        Assert.Null(BarOf<AppMenuBar>(window));
+        Assert.Null(BarOf<DisplaySwitches>(window));
+    }
 
     /// <summary>Whether the bar is on screen: the control is effectively visible and so is the panel inside it.</summary>
     private static bool IsShown(UserControl bar) => bar.IsEffectivelyVisible && bar.Content is Control { IsVisible: true } && bar.Bounds.Height > 0;
 
-    private static void ShowPage(WindowPresenter presenter, string title, Action<TestPage>? configure = null) =>
+    /// <summary>Opens a page with a body of <see cref="PageWidth"/> by <see cref="PageHeight"/> in its window and returns the window.</summary>
+    private static Task<ChildWindow> ShowPageAsync(WindowPresenter presenter, string title, Action<TestPage>? configure = null) =>
         // A size on the content, not on the page: an explicit size on the body of a resizable window is lifted
         // off it and becomes the size the whole window opens at (ChildWindow.ApplyContentLimits).
-        ((IPagePresenter)presenter).Show<TestPage>("device-a", title, page =>
+        HeadlessAvalonia.ShowPageAsync(presenter, title, page =>
         {
             page.Content = new Border { Width = PageWidth, Height = PageHeight };
             configure?.Invoke(page);
@@ -73,14 +79,11 @@ public sealed class AppMenuBarTests
     {
         var (presenter, _) = await StartAsync();
 
-        ShowPage(presenter, "Page");
-        await HeadlessAvalonia.SettleAsync();
-
-        var window = WindowOf("Page");
+        var window = await ShowPageAsync(presenter, "Page");
         Assert.True(window.ShowsMenuBarAndSwitches);
         var page = Assert.IsType<TestPage>(window.HostedContent);
-        var menuBar = Assert.IsType<AppMenuBar>(BarOf<AppMenuBar>(window));
-        var switches = Assert.IsType<DisplaySwitches>(BarOf<DisplaySwitches>(window));
+        var menuBar = MenuBarOf(window);
+        var switches = SwitchesOf(window);
 
         Assert.True(IsShown(menuBar));
         Assert.True(IsShown(switches));
@@ -104,10 +107,8 @@ public sealed class AppMenuBarTests
         var shown = dialog.ShowDialogAsync();
         await HeadlessAvalonia.SettleAsync();
 
-        var window = WindowOf("Settings");
-        Assert.False(window.ShowsMenuBarAndSwitches);
-        Assert.Null(BarOf<AppMenuBar>(window));
-        Assert.Null(BarOf<DisplaySwitches>(window));
+        var window = HeadlessAvalonia.WindowOf("Settings");
+        AssertHasNoBars(window);
 
         dialog.Accept();
         await shown;
@@ -121,10 +122,8 @@ public sealed class AppMenuBarTests
         var shown = new MessageBoxViewModel(new MessageBox { Title = "A question", Text = "Really?" }).ShowDialogAsync();
         await HeadlessAvalonia.SettleAsync();
 
-        var window = WindowOf("A question");
-        Assert.False(window.ShowsMenuBarAndSwitches);
-        Assert.Null(BarOf<AppMenuBar>(window));
-        Assert.Null(BarOf<DisplaySwitches>(window));
+        var window = HeadlessAvalonia.WindowOf("A question");
+        AssertHasNoBars(window);
 
         window.Close();
         await HeadlessAvalonia.SettleAsync();
@@ -141,12 +140,9 @@ public sealed class AppMenuBarTests
     {
         var (presenter, mainViewModel) = await StartAsync();
 
-        ShowPage(presenter, "Page");
-        await HeadlessAvalonia.SettleAsync();
-
-        var window = WindowOf("Page");
-        var menuBar = Assert.IsType<AppMenuBar>(BarOf<AppMenuBar>(window));
-        var switches = Assert.IsType<DisplaySwitches>(BarOf<DisplaySwitches>(window));
+        var window = await ShowPageAsync(presenter, "Page");
+        var menuBar = MenuBarOf(window);
+        var switches = SwitchesOf(window);
         Assert.Same(mainViewModel, menuBar.DataContext);
         Assert.Same(mainViewModel, switches.DataContext);
 
@@ -175,11 +171,8 @@ public sealed class AppMenuBarTests
     {
         var (presenter, _) = await StartAsync();
 
-        ShowPage(presenter, "Page");
-        await HeadlessAvalonia.SettleAsync();
-
-        var window = WindowOf("Page");
-        var menuBar = Assert.IsType<AppMenuBar>(BarOf<AppMenuBar>(window));
+        var window = await ShowPageAsync(presenter, "Page");
+        var menuBar = MenuBarOf(window);
         Assert.True(menuBar.IsAttachedToVisualTree());
 
         window.Close();
@@ -217,14 +210,11 @@ public sealed class AppMenuBarTests
     {
         var (presenter, _) = await StartAsync();
 
-        ShowPage(presenter, "Page", page => page.MinHeight = PageMinimumHeight);
-        await HeadlessAvalonia.SettleAsync();
-
-        var window = WindowOf("Page");
+        var window = await ShowPageAsync(presenter, "Page", page => page.MinHeight = PageMinimumHeight);
         Assert.True(window.CanResize);
         var body = Assert.IsType<TestPage>(window.HostedContent);
-        var menuBar = Assert.IsType<AppMenuBar>(BarOf<AppMenuBar>(window));
-        var switches = Assert.IsType<DisplaySwitches>(BarOf<DisplaySwitches>(window));
+        var menuBar = MenuBarOf(window);
+        var switches = SwitchesOf(window);
         Assert.True(menuBar.Bounds.Height > 0);
         Assert.True(switches.Bounds.Height > 0);
         var bars = menuBar.Bounds.Height + switches.Bounds.Height;
@@ -261,7 +251,7 @@ public sealed class AppMenuBarTests
         var shown = dialog.ShowDialogAsync();
         await HeadlessAvalonia.SettleAsync();
 
-        Assert.Equal(FixedSizeTestDialogView.DeclaredMinimumHeight, WindowOf("Plain").MinHeight);
+        Assert.Equal(FixedSizeTestDialogView.DeclaredMinimumHeight, HeadlessAvalonia.WindowOf("Plain").MinHeight);
 
         await dialog.AbortAsync();
         await shown;
@@ -297,6 +287,13 @@ public sealed class AppMenuBarTests
         Assert.Equal(24, wideBounds[1].X - wideBounds[0].Right, 3);
         Assert.Equal(24, wideBounds[2].X - wideBounds[1].Right, 3);
 
+        // Every switch is as tall as the compact form switches of the dialogs and centred in its row.
+        Assert.All(TogglesOf(wide), toggle =>
+        {
+            Assert.Equal(16, toggle.Height);
+            Assert.Equal(VerticalAlignment.Center, toggle.VerticalAlignment);
+        });
+
         static IReadOnlyList<ToggleButton> TogglesOf(DisplaySwitches switches) => switches.GetVisualDescendants().OfType<ToggleButton>().ToList();
 
         static Rect BoundsIn(Visual visual, Visual ancestor) => new(visual.TranslatePoint(new Point(0, 0), ancestor)!.Value, visual.Bounds.Size);
@@ -325,16 +322,14 @@ public sealed class AppMenuBarTests
         var (presenter, mainViewModel) = await StartAsync();
         mainViewModel.User = new UserInfo { UserName = "admin", Roles = Roles.Administrator };
 
-        ShowPage(presenter, "Page");
-        await HeadlessAvalonia.SettleAsync();
-
-        var items = await OpenMenuAsync(WindowOf("Page"), Resources.Settings);
+        var items = await OpenMenuAsync(await ShowPageAsync(presenter, "Page"), Resources.Settings);
 
         // The server and the user management; the fake update service has no devices with settings.
         Assert.Equal(mainViewModel.SettingsItems.Count, items.Count);
         Assert.Equal(2, items.Count);
         Assert.All(items, item => Assert.Same(mainViewModel.SettingsCommand, item.Command));
         Assert.Equal(mainViewModel.SettingsItems, items.Select(item => item.CommandParameter));
+        AssertLooksLikeGeneratedEntries(items, mainViewModel.SettingsItems);
     });
 
     /// <summary>The same for the Details menu and <c>ShowDetailsCommand</c>.</summary>
@@ -345,13 +340,55 @@ public sealed class AppMenuBarTests
         var device = new TestDevice("device-x");
         ((FakeUpdateService)mainViewModel.UpdateService).DetailDevices = [device];
 
-        ShowPage(presenter, "Page");
-        await HeadlessAvalonia.SettleAsync();
-
-        var item = Assert.Single(await OpenMenuAsync(WindowOf("Page"), Resources.Details));
+        var item = Assert.Single(await OpenMenuAsync(await ShowPageAsync(presenter, "Page"), Resources.Details));
         Assert.Same(mainViewModel.ShowDetailsCommand, item.Command);
         Assert.Same(device, item.CommandParameter);
+        AssertLooksLikeGeneratedEntries([item], [device]);
     });
+
+    /// <summary>
+    /// What the entries the Details and Settings menus generate from their items have in common, whatever the menu
+    /// binds the command of: the item itself as the caption and as the command parameter - the caption is the
+    /// resource "Unknown" for an item that is <c>null</c> - and the padding of every entry of the bar.
+    /// </summary>
+    private static void AssertLooksLikeGeneratedEntries(IReadOnlyList<MenuItem> entries, IEnumerable<object> items)
+    {
+        Assert.Equal(items, entries.Select(entry => entry.Header));
+        Assert.Equal(items, entries.Select(entry => entry.CommandParameter));
+        Assert.All(entries, entry => Assert.Equal(MenuEntryPadding, entry.Padding));
+    }
+
+    /// <summary>The padding of the entries of the Details, Settings and View menus: roomier than Fluent's own.</summary>
+    private static readonly Thickness MenuEntryPadding = new(8, 12);
+
+    /// <summary>
+    /// The entries of the View menu have the padding of the generated ones - they are written out one by one in the
+    /// XAML - and the two entries of the user menu, change password and log out, have none of their own, as
+    /// they never had.
+    /// </summary>
+    [Fact]
+    public Task The_view_menu_entries_have_the_menu_padding_and_the_user_menu_entries_have_the_default_one() => HeadlessAvalonia.RunAsync(async () =>
+    {
+        var (presenter, _) = await StartAsync();
+
+        var window = await ShowPageAsync(presenter, "Page");
+        var viewEntries = await OpenMenuAsync(window, Resources.View);
+        Assert.Equal(5, viewEntries.Count);
+        Assert.All(viewEntries, entry => Assert.Equal(MenuEntryPadding, entry.Padding));
+
+        var menuBar = MenuBarOf(window);
+        var userButton = menuBar.GetVisualDescendants().OfType<Button>().Single(button => button.Flyout is MenuFlyout { Placement: PlacementMode.BottomEdgeAlignedRight });
+        var userEntries = await OpenFlyoutAsync(userButton);
+        Assert.Equal(2, userEntries.Count);
+        Assert.All(userEntries, entry => Assert.Equal(UserMenuEntryPadding, entry.Padding));
+        Assert.NotEqual(MenuEntryPadding, UserMenuEntryPadding);
+    });
+
+    /// <summary>
+    /// What a menu entry has of its own under Fluent: none - the room around the caption comes from the theme's
+    /// template. Pinned so that a change of ours cannot move it.
+    /// </summary>
+    private static readonly Thickness UserMenuEntryPadding = new(0);
 
     private sealed record TestDevice(string Key) : IKeyedDevice
     {
@@ -359,10 +396,15 @@ public sealed class AppMenuBarTests
     }
 
     /// <summary>Opens the flyout of the menu bar button with that caption and returns the entries it generated.</summary>
-    private static async Task<IReadOnlyList<MenuItem>> OpenMenuAsync(Window window, string caption)
+    private static Task<IReadOnlyList<MenuItem>> OpenMenuAsync(Window window, string caption)
     {
-        var menuBar = Assert.IsType<AppMenuBar>(BarOf<AppMenuBar>(window));
-        var button = menuBar.GetVisualDescendants().OfType<Button>().Single(button => Equals(button.Content, caption));
+        var menuBar = MenuBarOf(window);
+        return OpenFlyoutAsync(menuBar.GetVisualDescendants().OfType<Button>().Single(button => Equals(button.Content, caption)));
+    }
+
+    /// <summary>Opens the flyout of that button and returns the entries it shows.</summary>
+    private static async Task<IReadOnlyList<MenuItem>> OpenFlyoutAsync(Button button)
+    {
         var flyout = Assert.IsType<MenuFlyout>(button.Flyout);
         flyout.ShowAt(button);
         await HeadlessAvalonia.SettleAsync();
@@ -397,10 +439,8 @@ public sealed class AppMenuBarTests
         var shown = command.ExecuteAsync(null);
         await HeadlessAvalonia.SettleAsync();
 
-        var window = WindowOf(title);
-        Assert.False(window.ShowsMenuBarAndSwitches);
-        Assert.Null(BarOf<AppMenuBar>(window));
-        Assert.Null(BarOf<DisplaySwitches>(window));
+        var window = HeadlessAvalonia.WindowOf(title);
+        AssertHasNoBars(window);
 
         foreach (var messageBox in HeadlessAvalonia.Windows.OfType<ChildWindow>().Where(child => child != window).ToList())
         {
@@ -473,7 +513,7 @@ public sealed class AppMenuBarTests
         var shown = dialog.ShowDialogAsync();
         await HeadlessAvalonia.SettleAsync();
 
-        var window = WindowOf("Sized dialog");
+        var window = HeadlessAvalonia.WindowOf("Sized dialog");
         Assert.False(window.ShowsMenuBarAndSwitches);
         Assert.Equal(SizedTestDialogView.InitialWidth, window.Width);
         Assert.Equal(SizedTestDialogView.InitialHeight, window.Height);
@@ -506,25 +546,22 @@ public sealed class AppMenuBarTests
     /// </summary>
     private static async Task<(ChildWindow Window, TestPage Page, double Bars)> ShowSizedPageAsync(WindowPresenter presenter, string title, double width, double height)
     {
-        ((IPagePresenter)presenter).Show<TestPage>("device-a", title, page =>
+        var window = await HeadlessAvalonia.ShowPageAsync(presenter, title, page =>
         {
             InitialWindowSize.SetWidth(page, width);
             InitialWindowSize.SetHeight(page, height);
         });
 
-        await HeadlessAvalonia.SettleAsync();
-
-        var window = WindowOf(title);
         var page = Assert.IsType<TestPage>(window.HostedContent);
-        var menuBar = Assert.IsType<AppMenuBar>(BarOf<AppMenuBar>(window));
-        var switches = Assert.IsType<DisplaySwitches>(BarOf<DisplaySwitches>(window));
+        var menuBar = MenuBarOf(window);
+        var switches = SwitchesOf(window);
         Assert.True(IsShown(menuBar));
         Assert.True(IsShown(switches));
         return (window, page, menuBar.Bounds.Height + switches.Bounds.Height);
     }
 
     private static bool SwitchesHaveWrapped(Window window) =>
-        Assert.IsType<DisplaySwitches>(BarOf<DisplaySwitches>(window)).GetVisualDescendants().OfType<ToggleButton>().Select(toggle => toggle.Bounds.Y).Distinct().Count() > 1;
+        SwitchesOf(window).GetVisualDescendants().OfType<ToggleButton>().Select(toggle => toggle.Bounds.Y).Distinct().Count() > 1;
 
     /// <summary>
     /// A logout closes the page windows and brings the main window to the front, restored if it was minimized: the
@@ -541,9 +578,7 @@ public sealed class AppMenuBarTests
 
         try
         {
-            ShowPage(presenter, "Page");
-            await HeadlessAvalonia.SettleAsync();
-            var page = WindowOf("Page");
+            var page = await ShowPageAsync(presenter, "Page");
             mainWindow.WindowState = WindowState.Minimized;
             await HeadlessAvalonia.SettleAsync();
 

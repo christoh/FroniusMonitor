@@ -63,10 +63,7 @@ status codes, which is what this view wants.
 The frequency gauge uses `ValueStringFormat="N1"`, unlike the inverter's `N3`: the smart meter reports the
 frequency with less precision.
 
-**`ColorAllTicks` comes from neither this view nor its view model.** The `WrapPanel.GaugeGroups` style in
-`Styles/DetailViews.axaml` sets it from the application resource `MainViewModel.ColorAllTicksResourceKey`, which
-the switch in `DisplaySwitches` writes. A resource and not a binding up the tree, because on the desktop this page stands
-in a window that has no `MainView` above it - see [[DialogSystem.Lifecycle]].
+**`ColorAllTicks` comes from neither this view nor its view model** but from an application resource: see "Nothing above a page window is the app" in [[DialogSystem.Lifecycle]].
 
 **The cos(phi) gauges read the amount, not the value.** `DialShowsAbsoluteValue` (on `Gauge`, set in the group's
 style) puts the needle at `|cos phi|` while the read-out under it keeps the sign, asked for by the developer on

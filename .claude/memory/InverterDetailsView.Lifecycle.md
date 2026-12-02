@@ -131,10 +131,7 @@ multitasking. Therefore:
   its third value. It only has meaning inside this view.
 - **Format split:** `Gauge.ValueStringFormat` formats the value read-out, `Gauge.StringFormat` the minimum/maximum
   labels. The WPF original used `StringFormat` plus the attached `MinimumMaximumStringFormat`.
-- **`ColorAllTicks` comes from neither this view nor its view model.** The `WrapPanel.GaugeGroups` style in
-  `Styles/DetailViews.axaml` sets it from the application resource `MainViewModel.ColorAllTicksResourceKey`, which
-  the switch in `DisplaySwitches` writes. A resource and not a binding up the tree, because on the desktop this page stands
-  in a window that has no `MainView` above it - see [[DialogSystem.Lifecycle]].
+- **`ColorAllTicks` comes from neither this view nor its view model** but from an application resource: see "Nothing above a page window is the app" in [[DialogSystem.Lifecycle]].
 - **The cos(phi) gauges read the amount, not the value.** `DialShowsAbsoluteValue` (on `Gauge`, set in that
   group's style) puts the needle at `|cos phi|` while the read-out under it keeps the sign, asked for by the
   developer on 2026-09-19: the sign says which way the reactive power flows, the dial is about how good the power

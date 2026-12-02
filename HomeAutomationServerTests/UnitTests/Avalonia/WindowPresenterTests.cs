@@ -1,12 +1,9 @@
 using Avalonia.Controls;
-using De.Hochstaetter.Fronius;
 using De.Hochstaetter.HomeAutomationClient.Contracts;
 using De.Hochstaetter.HomeAutomationClient.Controls;
 using De.Hochstaetter.HomeAutomationClient.Models.Dialogs;
-using De.Hochstaetter.HomeAutomationClient.Services.Presentation;
 using De.Hochstaetter.HomeAutomationClient.ViewModels.Dialogs;
 using De.Hochstaetter.HomeAutomationClient.Views;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace De.Hochstaetter.HomeAutomationServerTests.UnitTests;
 
@@ -22,37 +19,19 @@ public sealed class WindowPresenterTests
 
     private const double ContentHeight = 240;
 
-    private static async Task<(WindowPresenter Presenter, Window MainWindow)> StartAsync()
-    {
-        var presenter = new WindowPresenter();
-
-        HeadlessAvalonia.Reset(services => services
-            .AddSingleton<IDialogPresenter>(presenter)
-            .AddSingleton<IPagePresenter>(presenter)
-            .AddTransient<TestPage>());
-
-        // Something for a new window to belong to and open in front of, as the real main window is.
-        var mainWindow = new Window { Title = "main", Width = 400, Height = 300 };
-        mainWindow.Show();
-        await HeadlessAvalonia.SettleAsync();
-        return (presenter, mainWindow);
-    }
-
-    private static ChildWindow WindowOf(string title) => HeadlessAvalonia.Windows.OfType<ChildWindow>().Single(window => window.Title == title);
-
     private static int WindowCount => HeadlessAvalonia.Windows.Count;
 
     [Fact]
     public Task A_non_modal_dialog_gets_a_window_of_its_own() => HeadlessAvalonia.RunAsync(async () =>
     {
-        await StartAsync();
+        await HeadlessAvalonia.StartDesktopAsync();
 
         var dialog = new TestDialog(new DialogParameters { Title = "Settings A", WindowKey = "device-a" });
         var shown = dialog.ShowDialogAsync();
         await HeadlessAvalonia.SettleAsync();
 
         Assert.Equal(2, WindowCount);
-        var window = WindowOf("Settings A");
+        var window = HeadlessAvalonia.WindowOf("Settings A");
         Assert.IsType<TestDialogView>(window.HostedContent);
         Assert.Contains("Dialog", window.Classes);
         Assert.False(window.CanResize);
@@ -67,18 +46,18 @@ public sealed class WindowPresenterTests
     [Fact]
     public Task The_busy_text_of_a_dialog_goes_to_its_own_window() => HeadlessAvalonia.RunAsync(async () =>
     {
-        await StartAsync();
+        await HeadlessAvalonia.StartDesktopAsync();
 
         var dialog = new TestDialog(new DialogParameters { Title = "Busy", WindowKey = "device-a" });
         var shown = dialog.ShowDialogAsync();
         await HeadlessAvalonia.SettleAsync();
 
         dialog.SetBusyText("working");
-        Assert.Equal("working", WindowOf("Busy").BusyText);
+        Assert.Equal("working", HeadlessAvalonia.WindowOf("Busy").BusyText);
         Assert.Equal("working", dialog.ReadBusyText());
 
         dialog.SetBusyText(null);
-        Assert.Null(WindowOf("Busy").BusyText);
+        Assert.Null(HeadlessAvalonia.WindowOf("Busy").BusyText);
 
         dialog.Accept();
         await shown;
@@ -87,7 +66,7 @@ public sealed class WindowPresenterTests
     [Fact]
     public Task The_same_dialog_for_the_same_device_activates_the_window_that_is_open() => HeadlessAvalonia.RunAsync(async () =>
     {
-        await StartAsync();
+        await HeadlessAvalonia.StartDesktopAsync();
 
         var first = new TestDialog(new DialogParameters { Title = "Settings A", WindowKey = "device-a" });
         var firstShown = first.ShowDialogAsync();
@@ -116,13 +95,13 @@ public sealed class WindowPresenterTests
     [Fact]
     public Task Asking_again_for_a_minimized_dialog_brings_its_window_back() => HeadlessAvalonia.RunAsync(async () =>
     {
-        await StartAsync();
+        await HeadlessAvalonia.StartDesktopAsync();
 
         var dialog = new TestDialog(new DialogParameters { Title = "Minimized", WindowKey = "device-a" });
         var shown = dialog.ShowDialogAsync();
         await HeadlessAvalonia.SettleAsync();
 
-        var window = WindowOf("Minimized");
+        var window = HeadlessAvalonia.WindowOf("Minimized");
         window.WindowState = WindowState.Minimized;
         await HeadlessAvalonia.SettleAsync();
 
@@ -139,13 +118,13 @@ public sealed class WindowPresenterTests
     [Fact]
     public Task Closing_the_window_aborts_the_dialog_and_releases_its_caller() => HeadlessAvalonia.RunAsync(async () =>
     {
-        await StartAsync();
+        await HeadlessAvalonia.StartDesktopAsync();
 
         var dialog = new TestDialog(new DialogParameters { Title = "Closed", WindowKey = "device-a" });
         var shown = dialog.ShowDialogAsync();
         await HeadlessAvalonia.SettleAsync();
 
-        WindowOf("Closed").Close();
+        HeadlessAvalonia.WindowOf("Closed").Close();
         await HeadlessAvalonia.SettleAsync();
 
         Assert.Equal(1, dialog.AbortCount);
@@ -166,13 +145,13 @@ public sealed class WindowPresenterTests
     [Fact]
     public Task A_dialog_without_a_close_box_cannot_be_closed_by_its_chrome() => HeadlessAvalonia.RunAsync(async () =>
     {
-        await StartAsync();
+        await HeadlessAvalonia.StartDesktopAsync();
 
         var dialog = new TestDialog(new DialogParameters { Title = "No close box", ShowCloseBox = false, WindowKey = "device-a" });
         var shown = dialog.ShowDialogAsync();
         await HeadlessAvalonia.SettleAsync();
 
-        var window = WindowOf("No close box");
+        var window = HeadlessAvalonia.WindowOf("No close box");
         window.Close();
         await HeadlessAvalonia.SettleAsync();
 
@@ -194,12 +173,12 @@ public sealed class WindowPresenterTests
     [Fact]
     public Task A_non_modal_dialog_is_not_owned_by_the_window_it_was_opened_from() => HeadlessAvalonia.RunAsync(async () =>
     {
-        var (_, mainWindow) = await StartAsync();
+        var (_, mainWindow) = await HeadlessAvalonia.StartDesktopAsync();
 
         var dialog = new TestDialog(new DialogParameters { Title = "Standing", WindowKey = "device-a" });
         var shown = dialog.ShowDialogAsync();
         await HeadlessAvalonia.SettleAsync();
-        var window = WindowOf("Standing");
+        var window = HeadlessAvalonia.WindowOf("Standing");
 
         Assert.Null(window.Owner);
         Assert.Equal(WindowStartupLocation.CenterScreen, window.WindowStartupLocation);
@@ -224,12 +203,12 @@ public sealed class WindowPresenterTests
     [Fact]
     public Task Closing_the_owner_window_takes_a_modal_dialog_with_it_and_releases_its_caller() => HeadlessAvalonia.RunAsync(async () =>
     {
-        var (_, mainWindow) = await StartAsync();
+        var (_, mainWindow) = await HeadlessAvalonia.StartDesktopAsync();
 
         var dialog = new TestDialog(new ModalTestDialogParameters { Title = "Owned" });
         var shown = dialog.ShowDialogAsync();
         await HeadlessAvalonia.SettleAsync();
-        var window = WindowOf("Owned");
+        var window = HeadlessAvalonia.WindowOf("Owned");
         Assert.Same(mainWindow, window.Owner);
 
         mainWindow.Close();
@@ -251,12 +230,12 @@ public sealed class WindowPresenterTests
     [Fact]
     public Task Closing_the_owner_window_takes_a_modal_dialog_without_a_close_box_too() => HeadlessAvalonia.RunAsync(async () =>
     {
-        var (_, mainWindow) = await StartAsync();
+        var (_, mainWindow) = await HeadlessAvalonia.StartDesktopAsync();
 
         var dialog = new TestDialog(new ModalTestDialogParameters { Title = "Unclosable", ShowCloseBox = false });
         var shown = dialog.ShowDialogAsync();
         await HeadlessAvalonia.SettleAsync();
-        var window = WindowOf("Unclosable");
+        var window = HeadlessAvalonia.WindowOf("Unclosable");
 
         mainWindow.Close();
         await HeadlessAvalonia.SettleAsync();
@@ -270,12 +249,12 @@ public sealed class WindowPresenterTests
     [Fact]
     public Task Turning_resizing_on_frees_the_maximum_the_body_declares() => HeadlessAvalonia.RunAsync(async () =>
     {
-        await StartAsync();
+        await HeadlessAvalonia.StartDesktopAsync();
 
         var dialog = new TestDialog(new DialogParameters { Title = "Resizable", WindowKey = "device-a" });
         var shown = dialog.ShowDialogAsync();
         await HeadlessAvalonia.SettleAsync();
-        var window = WindowOf("Resizable");
+        var window = HeadlessAvalonia.WindowOf("Resizable");
 
         // This is what the event log tab of the inverter settings dialog does while it is on screen.
         dialog.Parameters.IsResizeable = true;
@@ -295,13 +274,13 @@ public sealed class WindowPresenterTests
     [Fact]
     public Task A_dialog_that_asks_for_resizing_up_front_gets_it_before_its_body_exists() => HeadlessAvalonia.RunAsync(async () =>
     {
-        await StartAsync();
+        await HeadlessAvalonia.StartDesktopAsync();
 
         var dialog = new TestDialog(new DialogParameters { Title = "Wide", IsResizeable = true, WindowKey = "device-a" });
         var shown = dialog.ShowDialogAsync();
         await HeadlessAvalonia.SettleAsync();
 
-        var window = WindowOf("Wide");
+        var window = HeadlessAvalonia.WindowOf("Wide");
         Assert.True(window.CanResize);
         Assert.True(double.IsPositiveInfinity(((TestDialogView)window.HostedContent!).MaxWidth));
 
@@ -316,13 +295,13 @@ public sealed class WindowPresenterTests
     [Fact]
     public Task A_dialog_body_may_declare_the_size_its_window_opens_at() => HeadlessAvalonia.RunAsync(async () =>
     {
-        await StartAsync();
+        await HeadlessAvalonia.StartDesktopAsync();
 
         var dialog = new SizedTestDialog(new DialogParameters { Title = "Sized dialog", WindowKey = "device-a", IsResizeable = true });
         var shown = dialog.ShowDialogAsync();
         await HeadlessAvalonia.SettleAsync();
 
-        var window = WindowOf("Sized dialog");
+        var window = HeadlessAvalonia.WindowOf("Sized dialog");
         Assert.Equal(SizedTestDialogView.InitialWidth, window.Width);
         Assert.Equal(SizedTestDialogView.InitialHeight, window.Height);
         Assert.True(window.CanResize);
@@ -340,12 +319,12 @@ public sealed class WindowPresenterTests
     [Fact]
     public Task A_resizable_window_lifts_the_explicit_size_off_its_body_and_opens_at_it() => HeadlessAvalonia.RunAsync(async () =>
     {
-        await StartAsync();
+        await HeadlessAvalonia.StartDesktopAsync();
 
         var dialog = new FixedSizeTestDialog(new DialogParameters { Title = "Fixed size", WindowKey = "device-a" });
         var shown = dialog.ShowDialogAsync();
         await HeadlessAvalonia.SettleAsync();
-        var window = WindowOf("Fixed size");
+        var window = HeadlessAvalonia.WindowOf("Fixed size");
         var body = (FixedSizeTestDialogView)window.HostedContent!;
 
         // Not resizable: the body keeps its size and the window is as big as the body, as before.
@@ -384,12 +363,12 @@ public sealed class WindowPresenterTests
     [Fact]
     public Task A_dialog_resizable_from_the_start_opens_at_the_size_its_body_declares() => HeadlessAvalonia.RunAsync(async () =>
     {
-        await StartAsync();
+        await HeadlessAvalonia.StartDesktopAsync();
 
         var dialog = new FixedSizeTestDialog(new DialogParameters { Title = "Fixed size", WindowKey = "device-a", IsResizeable = true });
         var shown = dialog.ShowDialogAsync();
         await HeadlessAvalonia.SettleAsync();
-        var window = WindowOf("Fixed size");
+        var window = HeadlessAvalonia.WindowOf("Fixed size");
 
         Assert.Equal(FixedSizeTestDialogView.DeclaredWidth, window.Width);
         Assert.Equal(FixedSizeTestDialogView.DeclaredHeight, window.Height);
@@ -403,7 +382,7 @@ public sealed class WindowPresenterTests
     [Fact]
     public Task A_message_box_is_modal_and_is_never_folded_into_another_one() => HeadlessAvalonia.RunAsync(async () =>
     {
-        await StartAsync();
+        await HeadlessAvalonia.StartDesktopAsync();
 
         var first = new MessageBoxViewModel(new MessageBox { Title = "A question", Text = "Really?", Buttons = ["Yes", "No"] }).ShowDialogAsync();
         var second = new MessageBoxViewModel(new MessageBox { Title = "A question", Text = "Again?" }).ShowDialogAsync();
@@ -426,7 +405,7 @@ public sealed class WindowPresenterTests
     [Fact]
     public Task Each_device_gets_a_page_window_and_the_same_device_only_one() => HeadlessAvalonia.RunAsync(async () =>
     {
-        var (presenter, _) = await StartAsync();
+        var (presenter, _) = await HeadlessAvalonia.StartDesktopAsync();
         var pagePresenter = (IPagePresenter)presenter;
 
         pagePresenter.Show<TestPage>("device-a", "Inverter A", page => page.DeviceKey = "device-a");
@@ -438,13 +417,13 @@ public sealed class WindowPresenterTests
         await HeadlessAvalonia.SettleAsync();
         Assert.Equal(3, WindowCount);
 
-        var window = WindowOf("Inverter A");
+        var window = HeadlessAvalonia.WindowOf("Inverter A");
         Assert.True(window.CanResize);
         Assert.Equal("device-a", Assert.IsType<TestPage>(window.HostedContent).DeviceKey);
         Assert.DoesNotContain("Dialog", window.Classes);
 
         // Not exactly on top of each other.
-        Assert.NotEqual(WindowOf("Inverter B").Position, window.Position);
+        Assert.NotEqual(HeadlessAvalonia.WindowOf("Inverter B").Position, window.Position);
 
         // Closed by its chrome, and the device opens again afterwards.
         window.Close();
@@ -459,17 +438,14 @@ public sealed class WindowPresenterTests
     [Fact]
     public Task A_page_window_opens_at_the_size_the_page_asks_for() => HeadlessAvalonia.RunAsync(async () =>
     {
-        var (presenter, _) = await StartAsync();
+        var (presenter, _) = await HeadlessAvalonia.StartDesktopAsync();
 
-        ((IPagePresenter)presenter).Show<TestPage>("device-a", "Sized", page =>
+        var window = await HeadlessAvalonia.ShowPageAsync(presenter, "Sized", page =>
         {
             InitialWindowSize.SetWidth(page, 640);
             InitialWindowSize.SetHeight(page, 480);
         });
 
-        await HeadlessAvalonia.SettleAsync();
-
-        var window = WindowOf("Sized");
         Assert.Equal(640, window.Width);
         Assert.Equal(480, window.Height);
 
@@ -480,17 +456,14 @@ public sealed class WindowPresenterTests
     [Fact]
     public Task A_page_window_that_fixes_one_dimension_leaves_the_other_to_its_content() => HeadlessAvalonia.RunAsync(async () =>
     {
-        var (presenter, _) = await StartAsync();
+        var (presenter, _) = await HeadlessAvalonia.StartDesktopAsync();
 
-        ((IPagePresenter)presenter).Show<TestPage>("device-a", "Half sized", page =>
+        var window = await HeadlessAvalonia.ShowPageAsync(presenter, "Half sized", page =>
         {
             page.Height = ContentHeight;
             InitialWindowSize.SetWidth(page, 640);
         });
 
-        await HeadlessAvalonia.SettleAsync();
-
-        var window = WindowOf("Half sized");
         Assert.Equal(640, window.Width);
         Assert.Equal(ContentHeight, window.Height);
     });
@@ -502,17 +475,14 @@ public sealed class WindowPresenterTests
     [Fact]
     public Task A_page_window_that_asks_for_nothing_is_sized_by_its_content() => HeadlessAvalonia.RunAsync(async () =>
     {
-        var (presenter, _) = await StartAsync();
+        var (presenter, _) = await HeadlessAvalonia.StartDesktopAsync();
 
-        ((IPagePresenter)presenter).Show<TestPage>("device-a", "Content sized", page =>
+        var window = await HeadlessAvalonia.ShowPageAsync(presenter, "Content sized", page =>
         {
             page.Width = ContentWidth;
             page.Height = ContentHeight;
         });
 
-        await HeadlessAvalonia.SettleAsync();
-
-        var window = WindowOf("Content sized");
         Assert.Equal(ContentWidth, window.Width);
         Assert.Equal(ContentHeight, window.Height);
     });
@@ -529,17 +499,14 @@ public sealed class WindowPresenterTests
     [Fact]
     public Task A_page_window_is_capped_to_the_screen_however_much_the_page_asks_for() => HeadlessAvalonia.RunAsync(async () =>
     {
-        var (presenter, _) = await StartAsync();
+        var (presenter, _) = await HeadlessAvalonia.StartDesktopAsync();
 
-        ((IPagePresenter)presenter).Show<TestPage>("device-a", "Oversized", page =>
+        var window = await HeadlessAvalonia.ShowPageAsync(presenter, "Oversized", page =>
         {
             InitialWindowSize.SetWidth(page, 100_000);
             InitialWindowSize.SetHeight(page, 100_000);
         });
 
-        await HeadlessAvalonia.SettleAsync();
-
-        var window = WindowOf("Oversized");
         var screen = window.Screens.ScreenFromWindow(window) ?? window.Screens.Primary ?? window.Screens.All.Single();
 
         Assert.True(window.Width < screen.WorkingArea.Width / screen.Scaling, $"{window.Width} not capped below the screen width");
@@ -555,13 +522,10 @@ public sealed class WindowPresenterTests
     [Fact]
     public Task A_content_sized_page_window_follows_content_that_arrives_after_opening() => HeadlessAvalonia.RunAsync(async () =>
     {
-        var (presenter, _) = await StartAsync();
+        var (presenter, _) = await HeadlessAvalonia.StartDesktopAsync();
         var body = new Border { Width = ContentWidth, Height = ContentHeight };
 
-        ((IPagePresenter)presenter).Show<TestPage>("device-a", "Late", page => page.Content = body);
-        await HeadlessAvalonia.SettleAsync();
-
-        var window = WindowOf("Late");
+        var window = await HeadlessAvalonia.ShowPageAsync(presenter, "Late", page => page.Content = body);
         Assert.Equal(ContentHeight, window.Height);
 
         body.Height = ContentHeight * 2;
@@ -584,18 +548,15 @@ public sealed class WindowPresenterTests
     [Fact]
     public Task A_page_may_be_taller_than_the_presenter_allows_when_it_says_so() => HeadlessAvalonia.RunAsync(async () =>
     {
-        var (presenter, _) = await StartAsync();
+        var (presenter, _) = await HeadlessAvalonia.StartDesktopAsync();
 
-        ((IPagePresenter)presenter).Show<TestPage>("device-a", "Tall", page =>
+        var window = await HeadlessAvalonia.ShowPageAsync(presenter, "Tall", page =>
         {
             InitialWindowSize.SetWidth(page, 100_000);
             InitialWindowSize.SetHeight(page, 100_000);
             InitialWindowSize.SetLimitHeightToScreen(page, false);
         });
 
-        await HeadlessAvalonia.SettleAsync();
-
-        var window = WindowOf("Tall");
         var screen = window.Screens.ScreenFromWindow(window) ?? window.Screens.Primary ?? window.Screens.All.Single();
 
         Assert.True(window.Width < screen.WorkingArea.Width / screen.Scaling, $"{window.Width} not capped below the screen width");
@@ -605,7 +566,7 @@ public sealed class WindowPresenterTests
     [Fact]
     public Task The_dashboard_entry_is_hidden_where_pages_open_in_windows() => HeadlessAvalonia.RunAsync(async () =>
     {
-        var (presenter, _) = await StartAsync();
+        var (presenter, _) = await HeadlessAvalonia.StartDesktopAsync();
         var mainViewModel = HeadlessAvalonia.CreateMainViewModel(presenter, presenter);
 
         // The entry brings the dashboard back once a page has taken its place, and here nothing ever covers it.
@@ -626,7 +587,7 @@ public sealed class WindowPresenterTests
     [Fact]
     public Task A_logout_takes_every_window_down_and_releases_every_caller() => HeadlessAvalonia.RunAsync(async () =>
     {
-        var (presenter, _) = await StartAsync();
+        var (presenter, _) = await HeadlessAvalonia.StartDesktopAsync();
 
         var dialog = new TestDialog(new DialogParameters { Title = "Standing", WindowKey = "device-a" });
         var shown = dialog.ShowDialogAsync();

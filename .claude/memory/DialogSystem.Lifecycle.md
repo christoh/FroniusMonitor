@@ -113,7 +113,9 @@ themselves (`ShareViewModel`, see [[HomeAutomationClient.CodeBehindInjection]]),
 a `ChildWindow` is the window. The page under them still has nothing above it that is the app.
 
 Application state that the detail pages read travels as an **application resource** instead, which every window
-shares whoever opened it: `MainViewModel.PublishColorAllTicks` writes `ColorAllTicks` under
+shares whoever opened it - and that is how the "Always fully color gauges" switch in `DisplaySwitches` reaches the
+gauges of the inverter, battery, smart meter and WattPilot pages, none of which has a binding of its own for it:
+`MainViewModel.PublishColorAllTicks` writes `ColorAllTicks` under
 `MainViewModel.ColorAllTicksResourceKey` from the constructor and on every change, and the
 `WrapPanel.GaugeGroups c|HalfCircleGauge` style in `Styles/DetailViews.axaml` reads it with `DynamicResource`,
 which follows each later write. Do not put a `$parent[v:MainView]` binding back; the dashboard may use one,
@@ -171,6 +173,16 @@ verbatim; `MainView` and `ChildWindow` both embed them, and nothing of either ex
   `MainViewPresenter` would ignore it, because inside `MainView` both bars are on screen already, around the frame.
 - **Built only where asked for.** Each bar sits in a `LazyPanel` whose `IsVisible` is the flag, so a message box or
   a settings form never builds them at all. `AppMenuBarTests` checks that neither is in such a window's tree.
+- **The look of the bars is defined once each.** In `AppMenuBar.axaml` the entries of the three flyouts are a chain of
+  `ControlTheme`s in the `Grid.Resources` of the bar: `MenuEntryTheme` (Fluent's `MenuItem` with the `8,12` padding;
+  the View flyout's `ItemContainerTheme`, which a flyout applies to written-out entries as well as to generated ones),
+  `ItemMenuEntryTheme` on top of it (the item as caption - "Unknown" for null - and as command parameter), and per
+  flyout a theme inline that adds only the `Command` (`ReflectionBinding` through `ElementName=DetailsButton`).
+  A `StaticResource` has to be defined above its first use and, from inside a flyout, has to be on an ancestor in the
+  XAML - hence the Grid, not a sibling. The two entries of the user flyout (change password, log out) use none of it
+  and keep Fluent's own padding (none): `AppMenuBarTests` pins header, parameter and padding of the generated and the
+  View entries and the user entries' lack of one. `DisplaySwitches.axaml` has one `Style` for the three switches
+  (`ToggleButton.OnOff.Labeled`: height 16, centred) instead of the same two attributes on each.
 - **The bars do not start `MainViewModel`.** They set their own data context with `ShareViewModel`, not
   `UseViewModel`: `MainViewModel.Initialize` is the login, and a start per window would be a login per window.
   `MainView` is the one that starts it, as before. Without a `MainViewModel` in the container (the designer, a test
