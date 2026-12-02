@@ -1983,6 +1983,9 @@
   <data name="SolarWebPremiumHint" xml:space="preserve">
     <value>This view needs a Solar.web Premium subscription.</value>
   </data>
+  <data name="OtherConsumers" xml:space="preserve">
+    <value>Other</value>
+  </data>
   <data name="FirmwareUpdateAvailable" xml:space="preserve">
     <value>Firmware update available</value>
   </data>

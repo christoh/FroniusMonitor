@@ -1878,6 +1878,9 @@
   <data name="SolarWebPremiumHint" xml:space="preserve">
     <value>Diese Ansicht braucht ein Solar.web-Premium-Abo.</value>
   </data>
+  <data name="OtherConsumers" xml:space="preserve">
+    <value>Sonstige</value>
+  </data>
   <data name="FirmwareUpdateAvailable" xml:space="preserve">
     <value>Firmware-Update verfügbar</value>
   </data>

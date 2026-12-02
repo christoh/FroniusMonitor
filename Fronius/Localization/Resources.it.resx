@@ -1899,6 +1899,9 @@
   <data name="SolarWebPremiumHint" xml:space="preserve">
     <value>Questa vista richiede un abbonamento Solar.web Premium.</value>
   </data>
+  <data name="OtherConsumers" xml:space="preserve">
+    <value>Altri</value>
+  </data>
   <data name="FirmwareUpdateAvailable" xml:space="preserve">
     <value>Aggiornamento del firmware disponibile</value>
   </data>

@@ -291,6 +291,233 @@ public sealed class SolarWebChartModelTests
         Assert.Equal(string.Empty, model.LeftAxisUnit);
     }
 
+    [Fact]
+    public void Consumers_become_a_second_column_in_the_balance_unit_filled_up_by_other()
+    {
+        var jan = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+        var feb = jan.AddMonths(1);
+        var mar = jan.AddMonths(2);
+
+        var balance = new SolarWebChart
+        {
+            Interval = SolarWebInterval.Year,
+            View = SolarWebView.Consumption,
+            Series =
+            [
+                Indexed(Series("FromGridToConsumer", "column", "MWh", null, (jan, 0.3), (feb, 0.1)), 0),
+                Indexed(Series("FromGenToConsumer", "column", "MWh", null, (jan, 0.2)), 6),
+            ],
+        };
+
+        // Listed out of order and in units of their own; the fridge has a month the balance lacks.
+        var consumers = new SolarWebChart
+        {
+            Interval = SolarWebInterval.Year,
+            View = SolarWebView.Consumers,
+            Series =
+            [
+                Consumer("wallbox", "Garage wallbox", "Wh", (jan, 200_000), (feb, 700_000)),
+                Consumer("fridge", "Fridge", "kWh", (jan, 50), (feb, 30), (mar, 10)),
+            ],
+        };
+
+        var model = SolarWebChartModel.Build(balance, consumers);
+
+        Assert.True(model.HasConsumers);
+        Assert.Equal("MWh", model.LeftAxisUnit);
+        Assert.Equal(3, model.CategoryDates.Count);
+
+        // The balance first, as without consumers, then the consumers by name and "Other" on top of them.
+        Assert.Equal(["FromGenToConsumer", "FromGridToConsumer", "fridge", "wallbox", SolarWebChartModel.OtherId], model.Series.Select(s => s.Id));
+        Assert.Equal([0, 0, 1, 1, 1], model.Series.Select(s => s.Group));
+        Assert.All(model.Series, s => Assert.Equal(SolarWebSeriesKind.StackedColumn, s.Kind));
+        Assert.Equal(Loc.OtherConsumers, model.Series[^1].Name);
+        Assert.Equal("Garage wallbox", model.Series[3].Name);
+
+        // Converted to MWh; the balance has nothing for March, the fridge has.
+        AssertValues([0.05, 0.03, 0.01], model.Series[2].Values);
+        AssertValues([0.2, 0.7, null], model.Series[3].Values);
+        AssertValues([0.2, null, null], model.Series[0].Values);
+        AssertValues([0.3, 0.1, null], model.Series[1].Values);
+
+        // Other: January 0.5 - 0.25; February 0.1 - 0.73 is below nothing, so 0; March 0 - 0.01, 0 as well.
+        AssertValues([0.25, 0, 0], model.Series[4].Values);
+
+        // The axis covers the taller column: February's consumers, 0.73 MWh, over the balance's 0.5 in January.
+        Assert.Equal(0.73 * 1.05, model.LeftAxisMaximum, 6);
+    }
+
+    [Fact]
+    public void Other_leaves_the_forecast_out_of_the_balance()
+    {
+        var balance = new SolarWebChart
+        {
+            Interval = SolarWebInterval.Month,
+            View = SolarWebView.Consumption,
+            Series =
+            [
+                Indexed(Series("FromGridToConsumer", "column", "kWh", null, (sep1, 10)), 1),
+                Indexed(Series("PvForecastTruncated", "column", "kWh", null, (sep1, 30)), 0),
+            ],
+        };
+
+        var model = SolarWebChartModel.Build(balance, new SolarWebChart { Interval = SolarWebInterval.Month, View = SolarWebView.Consumers, Series = [Consumer("fridge", "Fridge", "kWh", (sep1, 4))] });
+
+        AssertValues([6], model.Series.Single(s => s.Id == SolarWebChartModel.OtherId).Values);
+    }
+
+    [Fact]
+    public void A_consumer_keeps_its_colour_across_views_and_periods_and_no_two_consumers_share_one()
+    {
+        string[] ids = ["92E6P1flk0O0puwV_bl_fA", "a1", "b2", "c3", "d4", "e5", "f6", "g7", "h8", "i9"];
+        var colors = SolarWebChartModel.ConsumerColors(ids);
+
+        // Ten ids, ten colours, whatever the order they come in, and none of them a colour of the balance or "Other".
+        Assert.Equal(10, colors.Values.Distinct().Count());
+        Assert.Equal(colors, SolarWebChartModel.ConsumerColors(ids.AsEnumerable().Reverse()));
+
+        HaColor[] balanceColors =
+        [
+            HaColor.FromArgb(255, 0x99, 0x99, 0x99), HaColor.FromArgb(255, 0x93, 0xCF, 0x82), HaColor.FromArgb(255, 0x3C, 0xAE, 0x2B),
+            HaColor.FromArgb(255, 0xFA, 0xD9, 0x67), HaColor.FromArgb(255, 0xF7, 0xC0, 0x02), HaColor.FromArgb(255, 0xFF, 0x8C, 0x00),
+            HaColor.FromArgb(255, 0xAF, 0x79, 0xB5), HaColor.FromArgb(255, 0x70, 0xAF, 0xCD),
+        ];
+
+        // The same consumers in a month and in the overall chart: the same colours, by id and not by position.
+        var month = SolarWebChartModel.Build(
+            new SolarWebChart { Interval = SolarWebInterval.Month, View = SolarWebView.Consumption, Series = [Series("FromGridToConsumer", "column", "kWh", null, (sep1, 10))] },
+            new SolarWebChart { Interval = SolarWebInterval.Month, View = SolarWebView.Consumers, Series = [Consumer("a1", "Zeta", "kWh", (sep1, 1)), Consumer("b2", "Alpha", "kWh", (sep1, 2))] });
+        var all = SolarWebChartModel.Build(
+            new SolarWebChart { Interval = SolarWebInterval.All, View = SolarWebView.Consumption, Series = [Series("FromGridToConsumer", "column", "MWh", null, (sep1, 3))] },
+            new SolarWebChart { Interval = SolarWebInterval.All, View = SolarWebView.Consumers, Series = [Consumer("b2", "Alpha", "kWh", (sep1, 200)), Consumer("a1", "Zeta", "MWh", (sep1, 1))] });
+
+        foreach (var id in (string[])["a1", "b2"])
+        {
+            var color = month.Series.Single(s => s.Id == id).Color;
+            Assert.Equal(color, all.Series.Single(s => s.Id == id).Color);
+            Assert.DoesNotContain(color, balanceColors);
+        }
+
+        Assert.NotEqual(month.Series.Single(s => s.Id == "a1").Color, month.Series.Single(s => s.Id == "b2").Color);
+        var other = month.Series.Single(s => s.Id == SolarWebChartModel.OtherId).Color;
+        Assert.Equal(other, all.Series.Single(s => s.Id == SolarWebChartModel.OtherId).Color);
+        Assert.DoesNotContain(other, colors.Values);
+        Assert.DoesNotContain(other, balanceColors);
+    }
+
+    [Fact]
+    public void The_tooltip_shows_the_column_under_the_pointer_the_balance_left_and_the_consumers_right()
+    {
+        var sep2 = sep1.AddDays(1);
+
+        var balance = new SolarWebChart
+        {
+            Interval = SolarWebInterval.Month,
+            View = SolarWebView.Consumption,
+            Series =
+            [
+                Indexed(Series("FromGridToConsumer", "column", "kWh", null, (sep1, 10), (sep2, 12)), 0),
+                Indexed(Series("FromGenToConsumer", "column", "kWh", null, (sep1, 5), (sep2, 3)), 6),
+            ],
+        };
+
+        var consumers = new SolarWebChart
+        {
+            Interval = SolarWebInterval.Month,
+            View = SolarWebView.Consumers,
+            Series = [Consumer("fridge", "Fridge", "kWh", (sep1, 1.5), (sep2, 1.25)), Consumer("wallbox", "Garage wallbox", "kWh", (sep1, 0), (sep2, 7))],
+        };
+
+        var model = SolarWebChartModel.Build(balance, consumers);
+
+        // The left half of the category, and its very middle, is the balance, exactly as without consumers.
+        foreach (var x in (double[])[1, 0.8, 0.55])
+        {
+            var left = model.TooltipForCategory(x);
+            Assert.NotNull(left);
+            Assert.Equal(1, left.Category);
+            Assert.Equal(["FromGridToConsumer", "FromGenToConsumer"], left.Rows.Select(r => r.Name));
+            Assert.Equal([Loc.Consumption], left.Totals.Select(t => t.Name));
+            Assert.Equal($"{15:N2} kWh", left.Totals[0].Value);
+        }
+
+        // The right half is the consumers': top of the stack first, "Other" included, the total named after the consumption.
+        var right = model.TooltipForCategory(1.2);
+        Assert.NotNull(right);
+        Assert.Equal(1, right.Category);
+        Assert.Equal([Loc.OtherConsumers, "Garage wallbox", "Fridge"], right.Rows.Select(r => r.Name));
+        Assert.Equal([$"{6.75:N2} kWh", $"{7:N2} kWh", $"{1.25:N2} kWh"], right.Rows.Select(r => r.Value));
+        Assert.Equal([Loc.Consumption], right.Totals.Select(t => t.Name));
+        Assert.Equal($"{15:N2} kWh", right.Totals[0].Value);
+
+        // A consumer with nothing on the day is left out.
+        var first = model.TooltipForCategory(0.3);
+        Assert.NotNull(first);
+        Assert.Equal([Loc.OtherConsumers, "Fridge"], first.Rows.Select(r => r.Name));
+
+        Assert.Null(model.TooltipForCategory(1.6));
+        Assert.Null(model.TooltipForCategory(double.NaN));
+    }
+
+    [Fact]
+    public void Without_consumers_the_chart_is_the_balance_alone()
+    {
+        var balance = new SolarWebChart
+        {
+            Interval = SolarWebInterval.Month,
+            View = SolarWebView.Consumption,
+            Series = [Indexed(Series("FromGridToConsumer", "column", "kWh", null, (sep1, 10)), 0), Indexed(Series("FromGenToConsumer", "column", "kWh", null, (sep1, 5)), 6)],
+        };
+
+        var alone = SolarWebChartModel.Build(balance);
+
+        // A consumers chart without a series, or whose series have no point, adds nothing - not even "Other".
+        foreach (var consumers in (SolarWebChart?[])[null, new SolarWebChart { Interval = SolarWebInterval.Month, View = SolarWebView.Consumers }, new SolarWebChart { Interval = SolarWebInterval.Month, View = SolarWebView.Consumers, Series = [Consumer("fridge", "Fridge", "kWh")] }])
+        {
+            var model = SolarWebChartModel.Build(balance, consumers);
+            Assert.False(model.HasConsumers);
+            Assert.Equal(alone.Series.Select(s => (s.Id, s.Color, s.Group)), model.Series.Select(s => (s.Id, s.Color, s.Group)));
+            Assert.Equal(alone.Series.Select(s => s.Values), model.Series.Select(s => s.Values));
+            Assert.Equal(alone.LeftAxisMaximum, model.LeftAxisMaximum);
+            Assert.Equal(alone.CategoryDates, model.CategoryDates);
+            Assert.Equal(alone.TooltipForCategory(0.3)!.Rows, model.TooltipForCategory(0.3)!.Rows);
+        }
+
+        // A day has no consumers: whatever is passed, the day chart stays over time and alone.
+        var day = SolarWebChartModel.Build(
+            new SolarWebChart { Interval = SolarWebInterval.Day, Period = new DateOnly(2026, 9, 19), Series = [Series("FromGenToGrid", "areaspline", "W", null, (sep19Midnight, 50))] },
+            new SolarWebChart { Interval = SolarWebInterval.Day, View = SolarWebView.Consumers, Series = [Consumer("fridge", "Fridge", "kWh", (sep19Midnight, 1))] });
+        Assert.False(day.IsCategorical);
+        Assert.False(day.HasConsumers);
+        Assert.Equal(["FromGenToGrid"], day.Series.Select(s => s.Id));
+    }
+
+    private static void AssertValues(double?[] expected, IReadOnlyList<double?> actual)
+    {
+        Assert.Equal(expected.Length, actual.Count);
+
+        for (var i = 0; i < expected.Length; i++)
+        {
+            if (expected[i] is { } value)
+            {
+                Assert.NotNull(actual[i]);
+                Assert.Equal(value, actual[i]!.Value, 9);
+            }
+            else
+            {
+                Assert.Null(actual[i]);
+            }
+        }
+    }
+
+    /// <summary>A consumer as the server hands it on: a stable id, the device's name, positive values, no colour and no index.</summary>
+    private static SolarWebSeries Consumer(string id, string name, string unit, params (DateTime Time, double? Value)[] points)
+    {
+        var series = Series(id, "column", unit, null, points);
+        series.Name = name;
+        return series;
+    }
+
     private static SolarWebSeries Indexed(SolarWebSeries series, int index)
     {
         series.Index = index;

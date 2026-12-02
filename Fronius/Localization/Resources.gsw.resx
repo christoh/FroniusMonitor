@@ -1887,6 +1887,9 @@
   <data name="SolarWebPremiumHint" xml:space="preserve">
     <value>Die Aasicht bruucht es Solar.web-Premium-Abo.</value>
   </data>
+  <data name="OtherConsumers" xml:space="preserve">
+    <value>Übrigi</value>
+  </data>
   <data name="FirmwareUpdateAvailable" xml:space="preserve">
     <value>Firmware-Update verfüegbar</value>
   </data>

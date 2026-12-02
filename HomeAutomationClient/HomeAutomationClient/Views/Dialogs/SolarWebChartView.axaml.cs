@@ -68,7 +68,9 @@ public partial class SolarWebChartView : DialogView
             return;
         }
 
-        var tooltip = model.IsCategorical ? model.TooltipForCategory((int)Math.Round(x)) : model.TooltipForTime(DateTime.FromOADate(x));
+        // The position itself, not the category it rounds to: with consumers the model tells the two columns of a
+        // category apart by the half the pointer is on.
+        var tooltip = model.IsCategorical ? model.TooltipForCategory(x) : model.TooltipForTime(DateTime.FromOADate(x));
         viewModel.Tooltip = tooltip;
 
         if (tooltip == null)

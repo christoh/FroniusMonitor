@@ -1861,6 +1861,9 @@
   <data name="SolarWebPremiumHint" xml:space="preserve">
     <value>Questa vista dovra in abunament Solar.web Premium.</value>
   </data>
+  <data name="OtherConsumers" xml:space="preserve">
+    <value>Auters</value>
+  </data>
   <data name="FirmwareUpdateAvailable" xml:space="preserve">
     <value>Actualisaziun dal firmware disponibla</value>
   </data>

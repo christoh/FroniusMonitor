@@ -3641,7 +3641,16 @@ namespace De.Hochstaetter.Fronius.Localization {
                 return ResourceManager.GetString("OpTime", resourceCulture);
             }
         }
-        
+
+        /// <summary>
+        ///   Looks up a localized string similar to Other.
+        /// </summary>
+        public static string OtherConsumers {
+            get {
+                return ResourceManager.GetString("OtherConsumers", resourceCulture);
+            }
+        }
+
         /// <summary>
         ///   Looks up a localized string similar to Outer.
         /// </summary>

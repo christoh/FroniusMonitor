@@ -47,11 +47,17 @@ public static class SolarWebChartRenderer
         ChartTheme.LegendBelow(plot);
     }
 
-    /// <summary>One column per category, the series stacked in their order; a line series is drawn over the columns.</summary>
+    /// <summary>
+    /// One column per category, the series stacked in their order; a line series is drawn over the columns. With
+    /// consumers two columns per category side by side, the balance left and the consumers right, each stacked on
+    /// its own.
+    /// </summary>
     private static void RenderCategorical(Plot plot, SolarWebChartModel model, Color foreground)
     {
         var count = model.CategoryLabels.Count;
-        var bases = new double[count];
+        var twoColumns = model.HasConsumers;
+        var size = twoColumns ? 0.38 : 0.75;
+        var bases = new Dictionary<int, double[]>();
 
         // The columns first, then the lines over them, whatever order the stack puts them in.
         foreach (var series in model.Series.OrderBy(s => s.Kind == SolarWebSeriesKind.Line ? 1 : 0))
@@ -66,6 +72,14 @@ public static class SolarWebChartRenderer
                 continue;
             }
 
+            // Each column has a stack of its own; the left one is the balance's, the right one the consumers'.
+            var offset = twoColumns ? (series.Group == SolarWebChartModel.ConsumersGroup ? 0.2 : -0.2) : 0;
+
+            if (!bases.TryGetValue(series.Group, out var stack))
+            {
+                bases[series.Group] = stack = new double[count];
+            }
+
             var bars = new List<Bar>();
 
             for (var i = 0; i < count; i++)
@@ -76,12 +90,12 @@ public static class SolarWebChartRenderer
                 }
 
                 // A percentage stacks on nothing: it has an axis of its own.
-                var valueBase = series.OnRightAxis ? 0 : bases[i];
-                bars.Add(new Bar { Position = i, ValueBase = valueBase, Value = valueBase + value, Size = 0.75, FillColor = color, LineWidth = 0 });
+                var valueBase = series.OnRightAxis ? 0 : stack[i];
+                bars.Add(new Bar { Position = i + offset, ValueBase = valueBase, Value = valueBase + value, Size = size, FillColor = color, LineWidth = 0 });
 
                 if (!series.OnRightAxis)
                 {
-                    bases[i] += value;
+                    stack[i] += value;
                 }
             }
 

@@ -1,3 +1,5 @@
+using Microsoft.Extensions.Logging;
+
 namespace De.Hochstaetter.HomeAutomationClient.ViewModels.Dialogs;
 
 /// <summary>
@@ -14,6 +16,11 @@ namespace De.Hochstaetter.HomeAutomationClient.ViewModels.Dialogs;
 /// The two Premium views have no day chart on Solar.web, so choosing the day switches a Premium view back to
 /// production and keeps the two Premium buttons disabled while the day is shown. The whole history has no date.
 /// </para>
+/// <para>
+/// The consumption of a month, a year or the whole history comes with the <see cref="SolarWebView.Consumers"/>
+/// chart of the same period, asked for at the same time, which the model draws as a second column beside the
+/// balance. That view is not a choice of its own. When only the consumers fail, the balance is drawn alone.
+/// </para>
 /// </remarks>
 public sealed partial class SolarWebChartViewModel(DialogParameters parameters) : DialogBase<DialogParameters, bool, SolarWebChartView>(parameters)
 {
@@ -24,6 +31,7 @@ public sealed partial class SolarWebChartViewModel(DialogParameters parameters) 
     private static DateTime MaximumDate => DateTime.Today.AddDays(2);
 
     private readonly IWebClientService webClient = IoC.GetRegistered<IWebClientService>();
+    private readonly ILogger<SolarWebChartViewModel> logger = IoC.GetRegistered<ILogger<SolarWebChartViewModel>>();
     private bool isInitialized;
 
     /// <summary>Counts the loads, so that the answer to a choice the user has already left behind is dropped.</summary>
@@ -194,7 +202,12 @@ public sealed partial class SolarWebChartViewModel(DialogParameters parameters) 
     {
         var number = ++loadNumber;
         BusyText = Loc.LoadingSolarWebData;
-        var result = await webClient.GetSolarWebChart(Interval, View, DateOnly.FromDateTime(Date?.Date ?? DateTime.Today)).ConfigureAwait(true);
+        var date = DateOnly.FromDateTime(Date?.Date ?? DateTime.Today);
+
+        // Both at once: the consumers are a second request to the server, and to Solar.web where it has not cached them.
+        var consumersRequest = View == SolarWebView.Consumption && Interval != SolarWebInterval.Day ? webClient.GetSolarWebChart(Interval, SolarWebView.Consumers, date) : null;
+        var result = await webClient.GetSolarWebChart(Interval, View, date).ConfigureAwait(true);
+        var consumers = consumersRequest == null ? null : await consumersRequest.ConfigureAwait(true);
 
         if (number != loadNumber)
         {
@@ -213,6 +226,22 @@ public sealed partial class SolarWebChartViewModel(DialogParameters parameters) 
         }
 
         IsPremiumFeature = chart.IsPremiumFeature;
-        ChartModel = SolarWebChartModel.Build(chart);
+        ChartModel = SolarWebChartModel.Build(chart, ConsumersOf(consumers));
     });
+
+    /// <summary>The consumers chart, or <see langword="null"/> where there is none to draw; a failed request is logged, not shown, so that it never costs the balance.</summary>
+    private SolarWebChart? ConsumersOf(ApiResult<SolarWebChart>? result)
+    {
+        if (result == null || result is { Status: HttpStatusCode.OK, Payload: not null })
+        {
+            return result?.Payload;
+        }
+
+        if (logger.IsEnabled(LogLevel.Warning))
+        {
+            logger.LogWarning(result.Exception, "The Solar.web consumers could not be read, the balance is shown alone: {Status} {Detail}", result.Status, result.Detail);
+        }
+
+        return null;
+    }
 }

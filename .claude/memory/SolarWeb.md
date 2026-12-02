@@ -19,6 +19,8 @@ paths:
   - HomeAutomationClient/HomeAutomationClient/Services/WebClientService.cs
   - HomeAutomationServerTests/UnitTests/SolarWebChartModelTests.cs
   - HomeAutomationServerTests/UnitTests/Avalonia/SolarWebChartViewTests.cs
+  - HomeAutomationServerTests/UnitTests/Avalonia/SolarWebChartViewModelTests.cs
+  - HomeAutomationServerTests/UnitTests/Fakes/FakeSolarWebWebClient.cs
   - HomeAutomationServerTests/UnitTests/FirmwareUpdateNoticeTests.cs
   - HomeAutomationServerTests/UnitTests/Fakes/FakeUpdateService.cs
   - HomeAutomationServer/Contracts/ISolarWebClient.cs
@@ -333,7 +335,8 @@ data: `DeviceVisibility` does not list it for guests.
 - **The tooltip** (since 2026-09-20 evening, the developer wanted Solar.web's): the view's code-behind takes
   `PointerMoved` on the `AvaPlot`, turns the position into a ScottPlot `Pixel` (times `DisplayScale`), checks it
   against `RenderManager.LastRender.DataRect`, maps it with `Plot.GetCoordinates(pixel, Bottom, Left)` and asks
-  the model: `TooltipForCategory(round(x))` for the columns, `TooltipForTime(FromOADate(x))` for the day, which
+  the model: `TooltipForCategory(x)` for the columns (the raw position: the model rounds it to the category and,
+  with consumers, takes the half the pointer is on), `TooltipForTime(FromOADate(x))` for the day, which
   snaps to the nearest instant of `TimePoints`. The model answers a `SolarWebChartTooltip` (title = date or
   time, rows top of the stack first then the lines, zero columns left out, totals for a column: the view's name
   with the stack's sum and, in production, `SelfConsumption` = 1 - grid/sum; watts written as kW with two
@@ -342,6 +345,32 @@ data: `DeviceVisibility` does not list it for guests.
   testable; the rows in tabular figures, `FontFeatures="+tnum"`, the headline not - the developer's request),
   and the code-behind sets its `Margin` beside the pointer, flipping left or up at the edges. A dotted
   `VerticalLine` is the crosshair; `Plot.Reset()` drops it. No touch support yet, the developer's choice.
+- **The consumers beside the consumption** (added 2026-12-02, plan `.claude/plans/SolarWebConsumers-plan.md`):
+  for `Consumption` and an interval other than `Day` the view model also asks for `SolarWebView.Consumers` of the
+  same period - both requests started at once, one load number - and builds `SolarWebChartModel.Build(chart,
+  consumers)`. `Consumers` is never a radio button. A consumers answer that is not 200 is logged as a warning
+  (`ConsumersOf`) and the balance is drawn alone; only the balance's failure shows the HTTP error. In the model the
+  consumers are a **second column group**: `SolarWebChartSeries.Group` (`BalanceGroup` 0, `ConsumersGroup` 1,
+  `HasConsumers`), values converted from their unit to the balance's `LeftAxisUnit` (`energyFactors`: Wh, kWh,
+  MWh; a consumer in another unit is dropped; without balance series the first consumer's unit is the axis'),
+  a date only a consumer has becomes a category with an empty balance column. Stack order bottom-up **by name**
+  (current culture, ignoring case, then id), so the legend reads alphabetically, and **"Other" on top**
+  (`OtherId`, `Loc.OtherConsumers`, light grey #C8C8C8): balance total (non-forecast stacked left-axis columns)
+  minus the consumers, clamped at 0, so the right column ends where the left one does unless the consumers
+  exceed it. `LeftAxisMaximum` takes the higher of the two stacks. A consumers chart with no series (or none with
+  points) leaves the model exactly as without it; a day ignores consumers. **Colours by id**
+  (`ConsumerColors`): ten distinct colours (`consumerColors`: blue, red, teal, brown, pink, cyan, olive, indigo,
+  salmon, slate - none of `knownColors`, none too dark for the dark dialog), each id preferring the entry its
+  FNV-1a hash (mod 10) points at; within one chart colliding ids are taken in ordinal order and a later one moves
+  to the next free entry. So a colour is the same in every view and period **as long as the colliding consumers
+  are the same**: a period in which the winner of a collision is missing (the overall chart before the
+  sub-meters existed) can give the loser its preferred colour instead. Tooltip: the left half of a category (and
+  its centre) is the balance as before, the right half (`x > category`) the consumers' rows, top first, zero
+  values left out, total named `Consumption`. The renderer stacks each group on its own bases: with consumers at
+  `x - 0.2` and `x + 0.2`, width 0.38, otherwise at `x`, 0.75 as before; the crosshair stays on the category.
+  Tests: `SolarWebChartModelTests` (conversion, Other and its clamping, colours, groups, tooltip per half,
+  unchanged without consumers) and `SolarWebChartViewModelTests` (a `DispatchProxy` web client,
+  `FakeSolarWebWebClient`, behind `HeadlessAvalonia.Reset`).
 - **`SolarWebChartRenderer`** draws it with ScottPlot: `Bars` with `ValueBase` for the stacks and `NumericManual`
   ticks for the categories, `FillY` between cumulative arrays for the areas, `Scatter` per stretch for the lines.
   **The ranges are locked with axis rules** (`LockedVertical`, `LockedHorizontal`), not only set: the second chart
@@ -363,7 +392,7 @@ data: `DeviceVisibility` does not list it for guests.
   reset on logout), whatever how often the same status arrives. Show changelog opens every distinct `ChangelogUrl`
   through `IUriLauncher`.
 - Strings: `SolarWeb` (a name, neutral only), `Production`, `Profitability`, `Costs`, `Day`, `Month`, `Year`,
-  `LoadingSolarWebData`, `SolarWebPremiumHint`, `FirmwareUpdateAvailable(Text)`, `ShowChangelog`, in every culture
+  `LoadingSolarWebData`, `SolarWebPremiumHint`, `OtherConsumers` ("Other", in `de`, `fr`, `it`, `rm`, `gsw`), `FirmwareUpdateAvailable(Text)`, `ShowChangelog`, in every culture
   file where the word differs (`fr` has no `Production`). Series names come from Solar.web in the server's culture.
 
 ## Not done yet
