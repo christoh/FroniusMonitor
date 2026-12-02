@@ -104,5 +104,6 @@ end, branch pushed for the developer to test against the real server.
 
 Implemented on 2026-12-02 on branch `claude/project-thread-y8wz6e`, the findings of the review included (the device
 GUID as the id with an empty series per device without data, colours by sorted id over all of them, the balance
-drawn before the consumers, "Other" null before any metering). Waiting for the developer's live test against the
-real server.
+drawn before the consumers, "Other" null before any metering). Tested live by the developer on 2026-12-03 (server
+1.42.120 from 8ed1eb5, desktop client: the year 2026 with all nine consumers and "Other") and merged into `dev` and
+`master` the same night. Done.

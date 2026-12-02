@@ -427,7 +427,8 @@ data: `DeviceVisibility` does not list it for guests.
 ## Not done yet
 
 - The dialog runs against the production server from the client (the developer's screenshot of 2026-09-22 is
-  the 21.09 production day chart served from the cache).
+  the 21.09 production day chart served from the cache). The consumers were verified live on 2026-12-03: the year
+  2026 in the desktop client with the Wattpilot, eight sub-meters and "Other" beside the balance.
 - The battery state bubbles (`BattOperatingState`) are still not drawn. The tooltip exists since 2026-09-20 (see
   *The tooltip* above) but only shows the series' values; the day chart could show the bubbles as markers whose
   text joins the tooltip near them.
