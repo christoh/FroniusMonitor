@@ -1,6 +1,6 @@
 namespace De.Hochstaetter.HomeAutomationClient.ViewModels;
 
-public partial class BatteryDetailsViewModel(MainViewModel mainViewModel) : GaugePageViewModelBase(mainViewModel)
+public partial class BatteryDetailsViewModel : ViewModelBase
 {
     /// <summary>
     /// The inverter the battery belongs to. It carries both the battery itself (<c>Sensors.Storage</c>) and the

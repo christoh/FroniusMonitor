@@ -30,10 +30,19 @@ namespace De.Hochstaetter.HomeAutomationClient.Services.Presentation;
 public sealed class WindowPresenter : IDialogPresenter, IPagePresenter
 {
     /// <summary>
-    /// How much of the screen a window may take when it opens; it can be maximized afterwards. Internal for the
-    /// tests, which check that a page window with the bars still opens exactly at this cap.
+    /// How much of the working area's width a page window may take when it opens; it can be maximized afterwards.
+    /// Left at 0.9 when the height was given all of it (2026-12-02).
     /// </summary>
-    internal const double MaximumFractionOfScreen = 0.9;
+    internal const double MaximumWidthFractionOfScreen = 0.9;
+
+    /// <summary>
+    /// How much of the working area's height a page window may take when it opens: all of it (since 2026-12-02,
+    /// 0.9 before, like the width). Every detail page should open without a vertical scroll bar, and the inverter
+    /// page's 952 plus the bars did not fit into 90 % of a 1080 screen. This is the client area - the title bar is
+    /// taken off it, see <see cref="ChildWindow.LimitToScreen"/>. Internal for the tests, which check that a page
+    /// window with the bars still opens exactly at this cap.
+    /// </summary>
+    internal const double MaximumHeightFractionOfScreen = 1.0;
 
     /// <summary>How far each further page window is offset, so two of them are not exactly on top of each other.</summary>
     private const int CascadeStep = 32;
@@ -129,7 +138,7 @@ public sealed class WindowPresenter : IDialogPresenter, IPagePresenter
         };
 
         // The screen caps the window, unless the page would rather be as tall as its content whatever the screen.
-        window.LimitToScreen(MaximumFractionOfScreen, InitialWindowSize.GetLimitHeightToScreen(page));
+        window.LimitToScreen(MaximumWidthFractionOfScreen, InitialWindowSize.GetLimitHeightToScreen(page) ? MaximumHeightFractionOfScreen : null);
 
         // What the page asks for in its own XAML, if it asks at all; NaN for either dimension leaves that one to
         // the content. The size of the page: the window opens taller by the bars, which ShowsMenuBarAndSwitches has
@@ -237,7 +246,7 @@ internal sealed class WindowDialogPresentation : IDialogPresentation
 
     public void Open()
     {
-        window.LimitToScreen(1);
+        window.LimitToScreen(1, 1);
 
         // A dialog body may say how big it opens, the way a page does - the power flow page does, because it has
         // no size of its own to be content sized by. A body that says nothing, which is every form, stays as big

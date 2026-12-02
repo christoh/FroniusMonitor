@@ -492,9 +492,11 @@ public sealed class WindowPresenterTests
     /// more room than the screen has, and the window still has to open on it.
     /// </summary>
     /// <remarks>
-    /// Strictly smaller than the screen, not merely no bigger: the presenter caps a page window at a fraction of
-    /// the working area, so an assertion of "fits" would also hold if nothing capped it and the platform had
-    /// simply refused to make a window larger than the display.
+    /// The width strictly smaller than the screen, not merely no bigger: the presenter caps a page window's width at
+    /// a fraction of the working area, so an assertion of "fits" would also hold if nothing capped it and the
+    /// platform had simply refused to make a window larger than the display. The height may take the whole working
+    /// area (since 2026-12-02), so it is asserted to be exactly the cap - which the 100 000 asked for is not, so
+    /// the assertion fails if the cap is not applied.
     /// </remarks>
     [Fact]
     public Task A_page_window_is_capped_to_the_screen_however_much_the_page_asks_for() => HeadlessAvalonia.RunAsync(async () =>
@@ -510,7 +512,8 @@ public sealed class WindowPresenterTests
         var screen = window.Screens.ScreenFromWindow(window) ?? window.Screens.Primary ?? window.Screens.All.Single();
 
         Assert.True(window.Width < screen.WorkingArea.Width / screen.Scaling, $"{window.Width} not capped below the screen width");
-        Assert.True(window.Height < screen.WorkingArea.Height / screen.Scaling, $"{window.Height} not capped below the screen height");
+        Assert.Equal(HeadlessAvalonia.PageWindowHeightCap(window), window.Height, 3);
+        Assert.True(window.Height <= screen.WorkingArea.Height / screen.Scaling, $"{window.Height} taller than the screen");
     });
 
     /// <summary>
@@ -541,8 +544,8 @@ public sealed class WindowPresenterTests
     /// </summary>
     /// <remarks>
     /// Asked for as a number, not left to the content: the headless platform, like Windows, measures a
-    /// content-sized window against the screen, and here that limit lies below the presenter's share of the
-    /// working area, so a content-sized window could not show the cap gone. An explicit height Avalonia does not
+    /// content-sized window against the screen, and that limit is no higher than the presenter's cap (the whole
+    /// working area since 2026-12-02), so a content-sized window could not show the cap gone. An explicit height Avalonia does not
     /// clamp, so it shows exactly what the presenter left in place.
     /// </remarks>
     [Fact]

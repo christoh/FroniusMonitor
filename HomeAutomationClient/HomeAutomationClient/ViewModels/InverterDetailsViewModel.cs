@@ -2,7 +2,7 @@ using De.Hochstaetter.Fronius.Extensions;
 
 namespace De.Hochstaetter.HomeAutomationClient.ViewModels;
 
-public partial class InverterDetailsViewModel : GaugePageViewModelBase
+public partial class InverterDetailsViewModel : ViewModelBase
 {
     /// <summary>
     /// Typed access to one gauge group switch. Lets <see cref="ShowAll"/> and <see cref="ResetToDefaultCommand"/>
@@ -43,7 +43,7 @@ public partial class InverterDetailsViewModel : GaugePageViewModelBase
     /// </summary>
     private readonly ImmutableArray<bool> defaultGroupValues;
 
-    public InverterDetailsViewModel(MainViewModel mainViewModel) : base(mainViewModel)
+    public InverterDetailsViewModel()
     {
         // The constructor body runs after all property initializers, so this captures exactly what they declared.
         defaultGroupValues = [..GroupSwitches.Select(groupSwitch => groupSwitch.Get(this))];

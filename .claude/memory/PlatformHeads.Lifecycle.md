@@ -91,7 +91,8 @@ Two consequences for this document:
   while any window is open, so closing the main window with a detail page still up would leave the app running
   with nothing the user connects it to. Closing the main window now ends it, and the pages go with it.
 - **Only `MainWindow` remembers a size.** A dialog window is as big as what is on it, and a page window opens
-  sized to its content, capped at 90% of the working area and offset from the last one. Nothing is stored for
+  at the size its view declares (`InitialWindowSize`) or sized to its content, capped at 90% of the working area's
+  width and all of its height less the title bar (90 % before 2026-12-02), and offset from the last one. Nothing is stored for
   them, so `CacheKeys.WindowSize` stays what it says: the main window.
 
 ## What every head must provide

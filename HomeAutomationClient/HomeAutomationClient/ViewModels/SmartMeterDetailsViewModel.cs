@@ -1,6 +1,6 @@
 namespace De.Hochstaetter.HomeAutomationClient.ViewModels;
 
-public partial class SmartMeterDetailsViewModel(IUpdateService updateService, MainViewModel mainViewModel) : GaugePageViewModelBase(mainViewModel)
+public partial class SmartMeterDetailsViewModel(IUpdateService updateService) : ViewModelBase
 {
     /// <summary>
     /// The meter, its status and the inverter config with the export limits all come from the update service, so

@@ -280,7 +280,7 @@ public sealed class AppMenuBarTests
         // Not vacuous: at this width they really do not fit into one row.
         Assert.True(narrowToggles.Select(toggle => BoundsIn(toggle, narrow).Y).Distinct().Count() > 1, "the switches should have wrapped");
 
-        var wide = await SwitchesInWindowAsync(1600);
+        var wide = await SwitchesInWindowAsync(WideWidth);
         var wideBounds = TogglesOf(wide).Select(toggle => BoundsIn(toggle, wide)).ToList();
         Assert.Single(wideBounds.Select(bounds => bounds.Y).Distinct());
         Assert.Equal(16, wideBounds[0].X, 3);
@@ -301,6 +301,12 @@ public sealed class AppMenuBarTests
 
     /// <summary>Narrower than the three switches in one row, in English as in German.</summary>
     private const double NarrowWidth = 300;
+
+    /// <summary>
+    /// Wide enough for the three switches in one row. With the app's own switch template (<c>ToggleButton.OnOff</c>
+    /// in <c>Styles/Buttons.axaml</c>) they need far more than a plain toggle: at 640 they already open in three rows.
+    /// </summary>
+    private const double WideWidth = 1600;
 
     private static async Task<DisplaySwitches> SwitchesInWindowAsync(double width)
     {
@@ -458,8 +464,10 @@ public sealed class AppMenuBarTests
 
     /// <summary>
     /// <see cref="InitialWindowSize"/> is the size of the page, not of the window: a page window opens taller by
-    /// exactly what the menu bar and the switches take, so the page gets the height it was tuned for and shows no
-    /// scroll bar it did not show before the bars. Once the window is up its height is the user's: narrowing it
+    /// what the menu bar and the switches take, so the page gets the height it was tuned for and shows no scroll bar
+    /// it did not show before the bars. At least that height, not exactly: the bars' height is rounded up and one
+    /// added for the layout rounding of a scaled screen (<c>ChildWindow.BarsHeightAt</c>), so the page may get up to
+    /// two more. Once the window is up its height is the user's: narrowing it
     /// until the switches wrap takes the second row out of the page, not out of the user's choice.
     /// </summary>
     [Fact]
@@ -467,11 +475,13 @@ public sealed class AppMenuBarTests
     {
         var (presenter, _) = await StartAsync();
 
-        var (window, page, bars) = await ShowSizedPageAsync(presenter, "Sized", 640, RequestedPageHeight);
+        var (window, page, bars) = await ShowSizedPageAsync(presenter, "Sized", WideWidth, RequestedPageHeight);
+
+        // Not vacuous: one row now, so that narrowing below can wrap them.
+        Assert.False(SwitchesHaveWrapped(window), "the switches should open in one row at this width");
 
         Assert.True(bars > 0);
-        Assert.Equal(RequestedPageHeight, page.Bounds.Height, 3);
-        Assert.Equal(RequestedPageHeight + bars, window.Height, 3);
+        AssertPageGetsWhatItAskedFor(window, page, bars);
         Assert.Equal(SizeToContent.Manual, window.SizeToContent);
         var openedHeight = window.Height;
 
@@ -496,9 +506,18 @@ public sealed class AppMenuBarTests
 
         Assert.True(SwitchesHaveWrapped(window), "not vacuous: the switches should open wrapped at this width");
         Assert.Equal(NarrowWidth, window.Width);
-        Assert.Equal(RequestedPageHeight, page.Bounds.Height, 3);
-        Assert.Equal(RequestedPageHeight + bars, window.Height, 3);
+        AssertPageGetsWhatItAskedFor(window, page, bars);
     });
+
+    /// <summary>
+    /// The page has at least <see cref="RequestedPageHeight"/> and at most two more - the rounding up of the bars'
+    /// height and the one added to it - and the window is the page plus the bars as laid out.
+    /// </summary>
+    private static void AssertPageGetsWhatItAskedFor(Window window, Control page, double bars)
+    {
+        Assert.InRange(page.Bounds.Height, RequestedPageHeight, RequestedPageHeight + 2);
+        Assert.Equal(page.Bounds.Height + bars, window.Height, 3);
+    }
 
     /// <summary>
     /// A window without the bars opens at exactly the size its body asks for, as it always did - here a dialog
@@ -525,7 +544,8 @@ public sealed class AppMenuBarTests
 
     /// <summary>
     /// The screen still caps the window, bars included: a page that asks for more than the screen has gets a window
-    /// exactly as tall as the presenter's share of the working area, and the page gets what is left of it.
+    /// exactly as tall as the presenter's cap - the working area, less the window's decorations - and the page gets
+    /// what is left of it.
     /// </summary>
     [Fact]
     public Task A_page_window_with_the_bars_is_still_capped_to_the_screen() => HeadlessAvalonia.RunAsync(async () =>
@@ -534,8 +554,7 @@ public sealed class AppMenuBarTests
 
         var (window, page, bars) = await ShowSizedPageAsync(presenter, "Oversized", 640, 100_000);
 
-        var screen = window.Screens.ScreenFromWindow(window) ?? window.Screens.Primary ?? window.Screens.All.Single();
-        var cap = screen.WorkingArea.Height / screen.Scaling * WindowPresenter.MaximumFractionOfScreen;
+        var cap = HeadlessAvalonia.PageWindowHeightCap(window);
         Assert.Equal(cap, window.Height, 3);
         Assert.Equal(cap - bars, page.Bounds.Height, 3);
     });

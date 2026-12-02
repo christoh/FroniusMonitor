@@ -41,12 +41,6 @@ public partial class ChildWindow : Window
     private double initialWidth = double.NaN;
     private double initialHeight = double.NaN;
 
-    /// <summary>
-    /// Set in <see cref="OnOpened"/>. Until then, switching the bars on or off redoes the initial height, which counts
-    /// them; from then on the height is the user's and nothing here changes it for the bars.
-    /// </summary>
-    private bool isOpened;
-
     /// <summary>What the window shows: a dialog body or a detail page.</summary>
     public object? HostedContent
     {
@@ -68,10 +62,13 @@ public partial class ChildWindow : Window
     /// it on for every page window, and for nothing else.
     /// </summary>
     /// <remarks>
-    /// Set before the window is shown. The two controls are built the first time this is true and the window is
-    /// laid out - or measured for its initial height, see <see cref="SetInitialSize"/> - so a window that never asks
-    /// never builds them. While the window is resizable, the height they take is added to its minimum height - see
-    /// <see cref="UpdateMinimumHeight"/>.
+    /// <b>Set it before <see cref="SetInitialSize"/></b>, which measures the bars for the initial height then and
+    /// only then: switching the flag afterwards does not redo that height, before the window opens or after.
+    /// (Redoing it on the change would not work anyway - the panels' <c>IsVisible</c> binding has not followed the
+    /// flag at that moment, and an invisible control measures to zero.) <c>WindowPresenter.Show</c> sets it in the
+    /// object initializer. The two controls are built the first time this is true and the window is laid out - or
+    /// measured for its initial height - so a window that never asks never builds them. While the window is
+    /// resizable, the height they take is added to its minimum height - see <see cref="UpdateMinimumHeight"/>.
     /// </remarks>
     public bool ShowsMenuBarAndSwitches
     {
@@ -85,9 +82,21 @@ public partial class ChildWindow : Window
         DataContext = this;
 
         // The bars are built lazily, and the switches wrap into a second row in a narrow window, so their height is
-        // only known once they are laid out, and can change with the width. Their size is what the minimum follows.
-        MenuBarPanel.SizeChanged += (_, _) => UpdateMinimumHeight();
-        SwitchesPanel.SizeChanged += (_, _) => UpdateMinimumHeight();
+        // only known once they are laid out, and can change with the width. Their size is what the minimum follows,
+        // and whether they are shown at all: a hidden panel is not laid out again, so no SizeChanged tells of it.
+        // IsVisible rather than ShowsMenuBarAndSwitches, because the window hears of its own property before the
+        // panels' binding has followed it.
+        foreach (var bar in (Control[])[MenuBarPanel, SwitchesPanel])
+        {
+            bar.SizeChanged += (_, _) => UpdateMinimumHeight();
+            bar.PropertyChanged += (_, change) =>
+            {
+                if (change.Property == IsVisibleProperty)
+                {
+                    UpdateMinimumHeight();
+                }
+            };
+        }
     }
 
     /// <summary>
@@ -177,9 +186,9 @@ public partial class ChildWindow : Window
     /// <para>
     /// Read from what the bars take on screen rather than from a number: they are built only once they are first laid
     /// out, and the switches wrap into a second row in a narrow window. So it runs when either bar changes size, when
-    /// <see cref="ShowsMenuBarAndSwitches"/> changes, and when resizing is switched on or off. Code behind, not a view
-    /// model, because it is layout and nothing else. A window that is not resizable has no minimum, as before: its size
-    /// is its content's.
+    /// either is shown or hidden (<see cref="ShowsMenuBarAndSwitches"/>), and when resizing is switched on or off.
+    /// Code behind, not a view model, because it is layout and nothing else. A window that is not resizable has no
+    /// minimum, as before: its size is its content's.
     /// </para>
     /// </remarks>
     private void UpdateMinimumHeight()
@@ -199,17 +208,6 @@ public partial class ChildWindow : Window
             ApplyContentLimits(change.NewValue as Layoutable, true);
             ApplyInitialSize();
         }
-        else if (change.Property == ShowsMenuBarAndSwitchesProperty)
-        {
-            UpdateMinimumHeight();
-
-            // The initial height counts the bars, so it follows them if they are switched after SetInitialSize - but
-            // only until the window is up. After that the height is the user's.
-            if (!isOpened)
-            {
-                ApplyInitialSize();
-            }
-        }
     }
 
     /// <summary>
@@ -222,17 +220,19 @@ public partial class ChildWindow : Window
     /// <remarks>
     /// <para>
     /// The size is the size of the <b>body</b> - the page or the dialog - not of the window. Where
-    /// <see cref="ShowsMenuBarAndSwitches"/> is on, the window opens taller by exactly the height the menu bar and
-    /// the switches take at the width it opens with, so the body gets all of the height it asked for (since
+    /// <see cref="ShowsMenuBarAndSwitches"/> is on, the window opens taller by the height the menu bar and the
+    /// switches take at the width it opens with - rounded up, plus one, see <see cref="BarsHeightAt"/> - so the body
+    /// gets all of the height it asked for (since
     /// 2026-12-02; before, the bars took about 64 out of it and the detail pages opened with a scroll bar they had
     /// been sized not to have). The width is the window's and the body's alike, the bars take none of it. A
     /// dimension left to the content grows by the bars without help, because the bars are part of what the window
     /// is sized to.
     /// </para>
     /// <para>
-    /// Call it after <see cref="LimitToScreen"/> and before the window is shown: the window's size, the bars
-    /// included, is cut down to the same maximum, because a view that asks for more than the screen has would
-    /// otherwise open with its bottom and its right edge past the edge of it. The body then gets what is left. What
+    /// Call it after <see cref="ShowsMenuBarAndSwitches"/> is set - the bars are measured here, and a later change of
+    /// the flag does not redo the height - and after <see cref="LimitToScreen"/> and before the window is shown: the
+    /// window's size, the bars included, is cut down to the same maximum, because a view that asks for more than the
+    /// screen has would otherwise open with its bottom and its right edge past the edge of it. The body then gets what is left. What
     /// the user does with the window afterwards is untouched.
     /// </para>
     /// </remarks>
@@ -304,9 +304,18 @@ public partial class ChildWindow : Window
     /// </list>
     /// <para>
     /// Measured on the two panels, which are what the window's grid lays out, and with the constraint the grid gives
-    /// them - the window's width, any height - so the layout pass that follows finds the measure valid and arranges
-    /// them at exactly this height. The flag is read rather than the panels'
-    /// <c>IsVisible</c>, whose binding may not have run yet on a window that has not been shown.
+    /// them - the window's width, any height. <c>Measure</c> itself depends on the panels' <c>IsVisible</c> - an
+    /// invisible control measures to zero - so this only works once their binding has followed the flag, which is why
+    /// <see cref="ShowsMenuBarAndSwitches"/> has to be set before <see cref="SetInitialSize"/>. The early return on the
+    /// flag only saves the measuring where there is nothing to measure.
+    /// </para>
+    /// <para>
+    /// <b>Rounded up, plus one.</b> The window is not attached to a screen yet, so layout rounding works at a scale
+    /// of 1.0 here. On a monitor at 125 % or 150 % the bars are laid out again at that scale, and rounding to its
+    /// device pixels can make them a fraction of a DIP taller than measured - and a page tuned to fit its height
+    /// exactly would be that fraction short and show its scroll bar again. One DIP over the rounded-up height is
+    /// more than any such rounding can add; the page gets at most about two DIPs more than it asked for, which
+    /// nobody sees.
     /// </para>
     /// </remarks>
     private double BarsHeightAt(double width)
@@ -319,7 +328,8 @@ public partial class ChildWindow : Window
         var available = new Size(width, double.PositiveInfinity);
         MenuBarPanel.Measure(available);
         SwitchesPanel.Measure(available);
-        return MenuBarPanel.DesiredSize.Height + SwitchesPanel.DesiredSize.Height;
+        var height = MenuBarPanel.DesiredSize.Height + SwitchesPanel.DesiredSize.Height;
+        return height > 0 ? Math.Ceiling(height) + 1 : 0;
     }
 
     /// <summary>
@@ -344,7 +354,6 @@ public partial class ChildWindow : Window
 
     protected override void OnOpened(EventArgs e)
     {
-        isOpened = true;
         base.OnOpened(e);
 
         // Lifted once the window is up: it was only there to keep the window from opening bigger than the screen,
@@ -383,12 +392,28 @@ public partial class ChildWindow : Window
     /// Keeps the window from opening bigger than the screen it opens on. The detail page of an inverter is a wall
     /// of gauges and asks for more room than there is; it scrolls, so the cap costs nothing.
     /// </summary>
-    /// <param name="fractionOfScreen">How much of the working area the window may take at most.</param>
-    /// <param name="limitHeight">
-    /// <c>false</c> leaves the height alone, for a page that is sized by its content and would rather take the
-    /// whole screen than have that content cut off. The width is capped either way.
+    /// <param name="widthFraction">How much of the working area's width the window may take at most.</param>
+    /// <param name="heightFraction">
+    /// How much of the working area's height the window may take at most, or <see langword="null"/> to leave the
+    /// height alone, for a page that is sized by its content and would rather take the whole screen than have that
+    /// content cut off. The width is capped either way.
     /// </param>
-    public void LimitToScreen(double fractionOfScreen, bool limitHeight = true)
+    /// <remarks>
+    /// <para>
+    /// <see cref="Layoutable.MaxWidth"/> and <see cref="Layoutable.MaxHeight"/> of a window, like its
+    /// <c>Width</c> and <c>Height</c>, are the size of its <b>client area</b>; the operating system's title bar and
+    /// borders come on top. As far as Avalonia's behaviour shows (not measured here, headless has no decorations):
+    /// the Windows backend turns a client size into a window size with the frame added, and caps the size the user
+    /// may drag a window to at the maximum plus the frame. A height fraction of 1 on its own would therefore open a
+    /// window whose title bar sticks out above the working area once it is centred. So the height the decorations
+    /// take is subtracted from the height cap - read as <see cref="TopLevel.FrameSize"/> minus
+    /// <see cref="TopLevel.ClientSize"/>, which a platform that knows its frame reports before the window is shown
+    /// (Avalonia's own <c>CenterScreen</c> placement reads <c>FrameSize</c> at that moment too). A platform that
+    /// does not know it yet reports no frame, and the cap is then the client area alone. The width is not corrected:
+    /// borders are a few pixels, and the width cap is below the whole screen anyway.
+    /// </para>
+    /// </remarks>
+    public void LimitToScreen(double widthFraction, double? heightFraction)
     {
         if ((Screens.ScreenFromWindow(this) ?? Screens.Primary ?? Screens.All.FirstOrDefault()) is not { } screen)
         {
@@ -396,11 +421,12 @@ public partial class ChildWindow : Window
         }
 
         // The working area is in physical pixels; Width and Height are device independent.
-        MaxWidth = screen.WorkingArea.Width / screen.Scaling * fractionOfScreen;
+        MaxWidth = screen.WorkingArea.Width / screen.Scaling * widthFraction;
 
-        if (limitHeight)
+        if (heightFraction is { } fraction)
         {
-            MaxHeight = screen.WorkingArea.Height / screen.Scaling * fractionOfScreen;
+            var decorationsHeight = FrameSize is { } frameSize ? Math.Max(0, frameSize.Height - ClientSize.Height) : 0;
+            MaxHeight = screen.WorkingArea.Height / screen.Scaling * fraction - decorationsHeight;
         }
     }
 }

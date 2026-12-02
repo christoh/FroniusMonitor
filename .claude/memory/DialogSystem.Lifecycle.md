@@ -189,16 +189,17 @@ verbatim; `MainView` and `ChildWindow` both embed them, and nothing of either ex
   that has none) their data context is null and `FallbackValue=False` keeps them hidden.
 - **The page gets the height it asks for; the window is taller by the bars.** See "How big a page window opens":
   `InitialWindowSize.Height` is the page's height, and `ChildWindow` adds what the two bars take at the width the
-  window opens with, measured before it is shown. Until 2026-12-02 evening it was the window's height, the bars took
-  about 64 out of it, and every detail page opened with a vertical scroll bar it had been sized not to have. A
-  content-sized dimension grows by the bars without help.
+  window opens with, measured before it is shown (rounded up, plus one DIP). Until 2026-12-02 evening it was the
+  window's height, the bars took about 64 out of it, and every detail page opened with a vertical scroll bar it had
+  been sized not to have. A content-sized dimension grows by the bars without help.
 - **A resizable window's minimum height counts the bars** (`ChildWindow.UpdateMinimumHeight`, since 2026-12-02).
   With the body's minimum alone a window could be dragged so small that the body was arranged taller than its row,
   at a negative y, over the menu bar, which could then not be clicked - found on a chart window (body `MinHeight`
   320) while the charts had the bars. The minimum is
   the body's plus the `Bounds.Height` of the two `LazyPanel`s (`MenuBarPanel`, `SwitchesPanel`, zero while hidden),
-  recomputed on their `SizeChanged` - they are built lazily and the switches wrap - on a change of
-  `ShowsMenuBarAndSwitches`, and when resizing is switched on or off. A window that is not resizable has no minimum,
+  recomputed on their `SizeChanged` - they are built lazily and the switches wrap - when either panel's `IsVisible`
+  changes (not on `ShowsMenuBarAndSwitches` itself: the window hears of its own property before the panels' binding
+  has followed it), and when resizing is switched on or off. A window that is not resizable has no minimum,
   as before.
 - **The switches wrap** (`WrapPanel`, `ItemSpacing="24"`, `LineSpacing="8"`, margin `16,8`): the German labels are
   long, and in a page window as narrow as the battery page's 680 the third was cut off in one row. Wide enough, it
@@ -435,9 +436,14 @@ attached properties on the page's own root, set in its XAML:
   before the bars existed, which is exactly the page's size now that the bars come on top. Whether each page
   really opens without a scroll bar can only be seen on a real desktop: headless has its own font metrics, and
   its fake devices leave most gauges empty (probed on 2026-12-02: every page's content fit with room to spare,
-  which says nothing about real data). The inverter page needs a working area of about 1130 high for the 90 %
-  cap to leave it its 952 plus the bars; on a 1080 screen at 100 % the cap wins and it scrolls - as it already did
-  before the bars, 952 being more than 90 % of such a working area.
+  which says nothing about real data). The inverter page needs its 952 plus the bars (about 64) plus the title bar
+  in height. Until 2026-12-02 the height was capped at 90 % of the working area, so on a 1080 screen it scrolled
+  however it was sized; since then a page window may take the working area's whole height (see "The screen cap"
+  below). That is still not quite enough on a 1080 screen at 100 % with the Windows 11 task bar (working area
+  about 1032): 952 + about 66 for the bars + about 31 for the title bar is about 1049, so the page is some 17 short
+  and scrolls a little - estimated, not measured. At 125 % scaling the working area is about 826 DIP high and no
+  cap can help. Making it fit there means a smaller `InitialWindowSize.Height` or a denser page, which is the
+  developer's call.
 - **The two are independent.** Fixing only the width gives a window that wide and as tall as what is on it, which
   is the useful combination for a wall of gauges: the width is what decides how many fit in a row, the height is
   however many rows that makes.
@@ -451,7 +457,7 @@ attached properties on the page's own root, set in its XAML:
   user made narrower still grows in height as the consumers wrap into more rows.
   `A_content_sized_page_window_follows_content_that_arrives_after_opening` pins it.
 - **The height is the page's, not the window's** (since 2026-12-02). Where the window shows the bars - every page
-  window - it opens taller by exactly the height they take, so the page gets the height it states and shows no
+  window - it opens taller by the height they take, so the page gets the height it states and shows no
   scroll bar it was sized not to have. The width is the page's and the window's alike. `ChildWindow.BarsHeightAt`
   measures the two `LazyPanel`s at the width the window opens with (the requested width, or the window's maximum
   for a content-sized width, which wraps the switches into the same rows) and `ApplyInitialSize` adds that to the
@@ -462,22 +468,38 @@ attached properties on the page's own root, set in its XAML:
   user is already resizing; sizing the height to the content for the first pass with the page's row pinned makes
   it a content-sized height, which Avalonia measures against the platform's auto-size limit, so a page that lifts
   the screen cap and asks for a number (`A_page_may_be_taller_than_the_presenter_allows_when_it_says_so`) could no
-  longer get it. Switching the bars before the window opens redoes the height; after it opens nothing touches it,
-  so a wrap or a user resize is never answered by a resize behind the user's back. A content-sized height
+  longer get it. **`ShowsMenuBarAndSwitches` has to be set before `SetInitialSize`** - `WindowPresenter.Show` sets it
+  in the object initializer - because the bars are measured then and only then: a later switch does not redo the
+  height, before the window opens or after. (A redo on the change was tried and could not work: at that moment the
+  panels' `IsVisible` binding has not followed the flag yet, and an invisible control measures to zero.) After the
+  window opens nothing touches its height, so a wrap or a user resize is never answered by a resize behind the
+  user's back. **Rounded up, plus one DIP:** the measuring happens before the window is on a screen, where layout
+  rounding works at scale 1.0; at 125 % or 150 % the bars can be laid out a fraction of a DIP taller, and a page
+  tuned to fit exactly would be that fraction short and show its scroll bar again. So the page gets at least what it
+  asked for and at most about two DIPs more. A content-sized height
   (power flow) is unchanged: the bars are part of the content the window is sized to.
   See "Which windows have the menu bar and the switches".
 - **It is read by the presenter, not by the window.** `ChildWindow` has no idea that what is on it is a page;
   `WindowPresenter.Show` reads the properties off the page and calls `ChildWindow.SetInitialSize`. Inside
   `MainView` the properties are simply not read - a page fills the view it is put in - and that is not an error:
   the same view runs on every head.
-- **The screen cap still binds it.** `SetInitialSize` is called after `LimitToScreen` and clamps the window's size,
-  bars included, to the same maximum, so a view may ask for more room than the screen has and its window still
+- **The screen cap still binds it.** `WindowPresenter` caps a page window at 90 % of the working area's width
+  (`MaximumWidthFractionOfScreen`) and at **all of its height** (`MaximumHeightFractionOfScreen` = 1.0, since
+  2026-12-02; 0.9 before, which cut the inverter page on a 1080 screen). The cap is on the **client area**: a
+  window's `Width`, `Height`, `MaxWidth` and `MaxHeight` are its client size in Avalonia, and the OS title bar and
+  borders come on top (the Windows backend adds the frame when it turns a client size into a window size, and when
+  it caps the size a window may be dragged to). So `ChildWindow.LimitToScreen` subtracts the decorations from the
+  height cap - `FrameSize` minus `ClientSize`, which Avalonia itself reads before showing for its `CenterScreen`
+  placement - or a window as tall as the working area would open with its title bar above it. That reasoning is
+  from Avalonia's behaviour as known, not measured: headless has no decorations. `SetInitialSize` is called after
+  `LimitToScreen` and clamps the window's size, bars included, to the same maximum, so a view may ask for more room than the screen has and its window still
   opens on the screen; the page gets what is left below the menu bar. A zero,
   a negative number or an infinity counts as "not asked for": it is one number in a view's XAML, and there is
   nobody for the window to report it to.
 - **Unless the page lifts the cap on its height.** `c:InitialWindowSize.LimitHeightToScreen="False"` (since
-  2026-09-17) makes the presenter call `LimitToScreen` for the width only, so a content-sized height may take the
-  whole screen instead of the presenter's 90 % of it. The power flow page does this: it fixes its width at 1500
+  2026-09-17) makes the presenter call `LimitToScreen` for the width only (`heightFraction` null), so the height is
+  not capped by the presenter at all - an explicit one may be taller than the screen, a content-sized one is left
+  to the platform. The power flow page does this: it fixes its width at 1500
   and is as tall as its cards, however many rows of consumers there are. **The screen itself still bounds it**,
   and not by our doing: `Window.MeasureOverride` measures a content-sized window against the platform's
   `MaxAutoSizeHint`, the working area, and Windows refuses a resizable window taller than the virtual screen
@@ -581,11 +603,12 @@ switch in a page window writes `IncludeInverterPower` and follows it; the entrie
 menu in a page window carry `SettingsCommand` / `ShowDetailsCommand` (the `ElementName=DetailsButton` lookup from
 inside the flyout); a page window - resizable, with the bars - has the page's minimum height plus the bars as its
 own, and the page stays below the menu bar at that minimum, while a dialog window keeps the body's minimum; the
-switches wrap at 300 wide with all three inside the control and are one row 24 apart when wide; a page that states
-its height gets exactly that height with the window taller by the bars, at 640 wide and at 300 wide where the
-switches open wrapped, and narrowing the window afterwards leaves its height alone; a window without the bars
-opens at exactly its body's size; a page asking for more than the screen gets a window exactly at the 90 % cap and
-the rest of it; closing the pages for a logout restores a minimized main window (whether it is activated cannot be seen
+switches wrap at 300 wide with all three inside the control and are one row 24 apart when wide (1600 - with the
+app's own switch template, which the headless application loads, they stand in three rows at 640); a page that
+states its height gets at least that height and at most two more, with the window the page plus the bars, at 1600
+wide in one row and at 300 wide where the switches open wrapped, and narrowing the window afterwards leaves its
+height alone; a window without the bars opens at exactly its body's size; a page asking for more than the screen
+gets a window exactly at the height cap (`HeadlessAvalonia.PageWindowHeightCap`) and the rest of it; closing the pages for a logout restores a minimized main window (whether it is activated cannot be seen
 headless - every window ever activated reports `IsActive`); a closed window has let go of its tree, logically too;
 and `MainView` has exactly one of each. Not tested: a whole `MainViewModel.Logout` - it ends in the login dialog,
 whose view model resolves an `ICache` into a static field and the server-based key provider, which the headless

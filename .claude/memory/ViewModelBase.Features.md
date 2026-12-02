@@ -77,19 +77,17 @@ ViewModelBase          HomeAutomationClient/ViewModels/ViewModelBase.cs   (abstr
 - From `ObservableValidator`: `INotifyDataErrorInfo`, `ValidateProperty`, `ValidateAllProperties`, `HasErrors`,
   `GetErrors` and the `DataAnnotations` attributes.
 
-## GaugePageViewModelBase
+## No base class for the gauge pages
 
-`ViewModels/GaugePageViewModelBase.cs` (abstract) sits between `ViewModelBase` and the view models of the pages with
-gauges: `DashboardViewModel`, `InverterDetailsViewModel`, `BatteryDetailsViewModel`, `SmartMeterDetailsViewModel` and
-`WattPilotDetailsViewModel`. It holds the singleton `MainViewModel` it is given and exposes it as `MainViewModel`
-("the gauge settings live on the singleton main view model, next to its switch in `DisplaySwitches`"), once for all
-five. The derived classes keep their own constructors - the container resolves them - and pass the singleton on.
-
-Only `DashboardView` reads that property today (`MainViewModel.ColorAllTicks`, which it needs on the dashboard as
-`MainView` content). The four detail pages do **not**: they get `ColorAllTicks` from an application resource because
-they stand in windows with no `MainView` above them (see "Nothing above a page window is the app" in
-[[DialogSystem.Lifecycle]]), so for them the injected singleton is unused. It was there before the base class and is
-left as it was.
+There was a `GaugePageViewModelBase` for one evening (2026-12-02) that held the singleton `MainViewModel` for the
+dashboard and the four detail view models. It went again, because it only gathered a dependency that four of its
+five users never read: only `DashboardView` binds `MainViewModel.ColorAllTicks` (the dashboard is `MainView` content
+on every head), so `DashboardViewModel` alone takes the singleton and exposes it as `MainViewModel`. The detail view
+models (inverter, battery, smart meter, WattPilot) take no `MainViewModel` at all: their pages get `ColorAllTicks`
+from an application resource, because on the desktop they stand in windows with no `MainView` above them (see
+"Nothing above a page window is the app" in [[DialogSystem.Lifecycle]]). Do not add the singleton back to a view
+model that does not read it - an unused constructor parameter looks like a dependency and invites a binding that
+works in the browser and silently does nothing on the desktop.
 
 ## Careful: three classes share the name
 

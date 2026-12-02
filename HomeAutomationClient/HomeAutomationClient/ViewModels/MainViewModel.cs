@@ -136,8 +136,9 @@ public sealed partial class MainViewModel : ViewModelBase, IPowerDisplayOptions
 
     /// <summary>
     /// Colors all ticks of every gauge, not just those up to the current value. Lives here because its switch is in
-    /// <c>DisplaySwitches</c>, which is on every window that has the bars, and applies to all views; the other view
-    /// models reach it through this singleton.
+    /// <c>DisplaySwitches</c>, which is on every window that has the bars, and applies to all views. The dashboard binds it through
+    /// <see cref="DashboardViewModel.MainViewModel"/>; the detail pages, which stand in windows of their own on the
+    /// desktop, read it from the application resource <see cref="ColorAllTicksResourceKey"/>.
     /// </summary>
     [ObservableProperty]
     public partial bool ColorAllTicks { get; set; } = true;

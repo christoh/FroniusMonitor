@@ -19,8 +19,9 @@ namespace De.Hochstaetter.HomeAutomationServerTests.UnitTests;
 
 /// <summary>
 /// The application these tests run in: the Fluent theme, because the controls under test use its resources, the
-/// client's own loading indicators, because the busy animation of a dialog window is built from them, and the
-/// style of the detail view gauges, because what that one does is under test itself.
+/// client's own loading indicators, because the busy animation of a dialog window is built from them, the style of
+/// the detail view gauges, because what that one does is under test itself, and the client's switch template,
+/// because the bar tests measure the switches.
 /// </summary>
 /// <remarks>
 /// Not the client's <c>App</c>. That one builds the whole container and puts the main window up, which needs a
@@ -35,10 +36,15 @@ public sealed class HeadlessTestApplication : Application
         // The real style, so that a test reads what the app does and not a copy of it. Its other setters reach
         // for resources this application does not have; a DynamicResource that resolves to nothing simply leaves
         // the property alone, which is what the gauges of these tests want anyway.
-        Styles.Add(new StyleInclude(new Uri("avares://HomeAutomationClient/"))
+        // The real switch template (ToggleButton.OnOff), before DetailViews.axaml as in App.axaml, so that the
+        // switches of DisplaySwitches have the size and wrap width they have in the app, not a Fluent toggle's.
+        foreach (var style in (string[])["Styles/Buttons.axaml", "Styles/DetailViews.axaml"])
         {
-            Source = new Uri("avares://HomeAutomationClient/Styles/DetailViews.axaml"),
-        });
+            Styles.Add(new StyleInclude(new Uri("avares://HomeAutomationClient/"))
+            {
+                Source = new Uri($"avares://HomeAutomationClient/{style}"),
+            });
+        }
 
         // The client's own palette, taken from the real App.axaml rather than listed again here. A view that
         // colors itself from code - every detail view does, through InverterBackgroundColor and its like - reads
@@ -211,6 +217,17 @@ public static class HeadlessAvalonia
         mainWindow.Show();
         await SettleAsync();
         return (presenter, mainWindow);
+    }
+
+    /// <summary>
+    /// The height <see cref="WindowPresenter"/> caps a page window at on the screen it is on: its share of the working
+    /// area, less the height the window's decorations take - which the headless platform reports as none.
+    /// </summary>
+    public static double PageWindowHeightCap(Window window)
+    {
+        var screen = window.Screens.ScreenFromWindow(window) ?? window.Screens.Primary ?? window.Screens.All.Single();
+        var decorations = window.FrameSize is { } frameSize ? Math.Max(0, frameSize.Height - window.ClientSize.Height) : 0;
+        return screen.WorkingArea.Height / screen.Scaling * WindowPresenter.MaximumHeightFractionOfScreen - decorations;
     }
 
     /// <summary>The window of a dialog or a page that opened with this title; there has to be exactly one.</summary>

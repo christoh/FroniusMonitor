@@ -50,9 +50,13 @@ public sealed class SomethingTests
   collection happened to run first.
 - **Every such test belongs to `AvaloniaCollection`**, which is defined with `DisableParallelization`. Windows,
   the focus and the container are global to the session; two tests at once would see each other's.
-- **`HeadlessTestApplication` is not the client's `App`, but it borrows two things from it.** The style
+- **`HeadlessTestApplication` is not the client's `App`, but it borrows from it.** The styles
   `Styles/DetailViews.axaml`, because what that one does - where the gauges of a detail view get `ColorAllTicks`
-  from - is under test, so the real file is included rather than a copy. And the **palette**: `Initialize` loads
+  from - is under test, so the real file is included rather than a copy, and `Styles/Buttons.axaml` before it (as in
+  `App.axaml`, since 2026-12-02), so that the switches of `DisplaySwitches` are the app's `ToggleButton.OnOff` and
+  not plain Fluent toggles: the bar tests measure their height and where they wrap, and the real switches are far
+  wider - at 640 they already stand in three rows, which is why the bar tests open "wide" at 1600. The other styles of
+  `App.axaml` are not included; nothing under test needs them. And the **palette**: `Initialize` loads
   the client's `App` purely to copy its `Resources.ThemeDictionaries` across, entry by entry into a dictionary of
   its own, because a `ResourceDictionary` belongs to one owner. Without it every detail view throws
   `KeyNotFoundException` on the variant, since `ApplicationExtensions.GetResource` reads

@@ -16,8 +16,9 @@ namespace De.Hochstaetter.HomeAutomationClient.Controls;
 /// </para>
 /// <para>
 /// <b>The size of the page, not of the window.</b> A page window has the menu bar of the app above the page and its
-/// display switches below it (<see cref="Views.ChildWindow.ShowsMenuBarAndSwitches"/>), and opens taller by exactly
-/// the height they take at the width it opens with, so the page gets all of the height it states here - the four
+/// display switches below it (<see cref="Views.ChildWindow.ShowsMenuBarAndSwitches"/>), and opens taller by the
+/// height they take at the width it opens with (rounded up, plus one DIP for the layout rounding of a scaled screen),
+/// so the page gets all of the height it states here - the four
 /// detail pages state the height their gauges were laid out for, and with the bars taken out of it they opened with
 /// a scroll bar (until 2026-12-02). The width is the page's and the window's alike. See
 /// <see cref="Views.ChildWindow.SetInitialSize"/>.
@@ -28,9 +29,10 @@ namespace De.Hochstaetter.HomeAutomationClient.Controls;
 /// window for that page opens at this size again.
 /// </para>
 /// <para>
-/// <b>The presenter caps the window at a share of the screen</b>, unless the page says otherwise: a window opened at
-/// the size the page asks for, bars included, is cut down to it - the page then gets what is left of it - and a
-/// dimension the content decides is capped by it as well.
+/// <b>The presenter caps the window to the screen</b>, unless the page says otherwise: 90 % of the working area's
+/// width, and all of its height less the window's title bar (since 2026-12-02, 90 % before), so a detail page can
+/// open without a vertical scroll bar. A window opened at the size the page asks for, bars included, is cut down
+/// to it - the page then gets what is left of it - and a dimension the content decides is capped by it as well.
 /// <see cref="LimitHeightToScreenProperty"/> set to <c>false</c> lifts that cap on the height alone, for a page
 /// whose content must not be cut off. The screen itself still bounds the height: Avalonia measures a
 /// content-sized window against the platform's maximum, which is the working area, and Windows refuses a
@@ -58,8 +60,9 @@ public sealed class InitialWindowSize : AvaloniaObject
         AvaloniaProperty.RegisterAttached<InitialWindowSize, Control, double>("Height", double.NaN);
 
     /// <summary>
-    /// Whether the presenter caps the height at its share of the screen. <c>true</c> by default; <c>false</c> lets
-    /// a content-sized height take the whole screen rather than cut the content off.
+    /// Whether the presenter caps the height to the screen's working area. <c>true</c> by default; <c>false</c>
+    /// leaves the height to the content and the platform, which still bound a content-sized height by the screen,
+    /// and lets an explicit height be as tall as it says.
     /// </summary>
     public static readonly AttachedProperty<bool> LimitHeightToScreenProperty =
         AvaloniaProperty.RegisterAttached<InitialWindowSize, Control, bool>("LimitHeightToScreen", true);

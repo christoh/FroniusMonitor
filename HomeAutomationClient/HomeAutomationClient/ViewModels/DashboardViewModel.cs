@@ -2,9 +2,17 @@ using De.Hochstaetter.Fronius.Models;
 
 namespace De.Hochstaetter.HomeAutomationClient.ViewModels;
 
-public sealed partial class DashboardViewModel(IWebClientService webClient, IUpdateService updateService, MainViewModel mainViewModel) : GaugePageViewModelBase(mainViewModel)
+public sealed partial class DashboardViewModel(IWebClientService webClient, IUpdateService updateService, MainViewModel mainViewModel) : ViewModelBase
 {
     public IUpdateService UpdateService => updateService;
+
+    /// <summary>
+    /// The gauge settings live on the singleton main view model, next to its switch in DisplaySwitches. Only the
+    /// dashboard reads them from here, because it is <c>MainView</c> content on every head; the detail pages stand in
+    /// windows of their own on the desktop and take <see cref="MainViewModel.ColorAllTicks"/> from an application
+    /// resource instead (see <see cref="MainViewModel.ColorAllTicksResourceKey"/>).
+    /// </summary>
+    public MainViewModel MainViewModel => mainViewModel;
 
     [ObservableProperty]
     public partial HaColor LoadPowerColor { get; set; } = 0xff807000;
