@@ -58,9 +58,9 @@ internal sealed class FakeSolarWebClient(TimeProvider clock) : ISolarWebClient
             throw failure;
         }
 
-        if (view == SolarWebView.Consumers && interval == SolarWebInterval.Day)
+        if (view == SolarWebView.Consumers)
         {
-            throw new ArgumentException("There is no day chart of the consumers", nameof(interval));
+            SolarWebPeriod.ThrowIfNoDayChart(interval, view);
         }
 
         var period = SolarWebPeriod.Normalize(interval, date);
@@ -88,10 +88,14 @@ internal sealed class FakeSolarWebClient(TimeProvider clock) : ISolarWebClient
             IsPremiumFeature = IsPremiumLocked && view.IsPremium(),
             Title = period.ToString("yyyy-MM-dd"),
             SumValue = $"{Requests} kWh",
-            // The consumers come normalised the way SolarWebClient hands them over: the device part of the id, the
-            // device's name, positive values.
+            // The consumers come normalised the way SolarWebClient hands them over: the device's GUID as the id, the
+            // device's name, positive values, and an empty series for a listed device without data.
             Series = view == SolarWebView.Consumers
-                ? [new SolarWebSeries { Id = "92E6P1flk0O0puwV_bl_fA", Name = "Fridge", Unit = "kWh", ChartType = "column", Points = [new SolarWebPoint { TimeUtc = lastPoint, Value = Requests }] }]
+                ?
+                [
+                    new SolarWebSeries { Id = "c0ffee00-1234-4abc-9def-0123456789ab", Name = "Fridge", Unit = "kWh", ChartType = "column", Points = [new SolarWebPoint { TimeUtc = lastPoint, Value = Requests }] },
+                    new SolarWebSeries { Id = "deadbeef-4321-4cba-8fed-ba9876543210", Name = "Washing machine", Unit = "kWh", ChartType = "column" },
+                ]
                 : [new SolarWebSeries { Id = "FromGenToGrid", Name = "Energie ins Netz eingespeist", Unit = "kWh", ChartType = "column", Points = [new SolarWebPoint { TimeUtc = lastPoint, Value = Requests }] }],
         });
     }

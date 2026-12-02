@@ -59,13 +59,17 @@ GET /Chart/GetAnalysisChart?pvSystemId=<guid>&year=Y&month=M&day=D&interval=day|
   (like the Premium views, but it is not Premium): `GetChartAsync(Day, Consumers)` is an `ArgumentException`.
   An extension `HasDayChart()` replaces the `!IsPremium()` checks where "has a day chart" is meant.
 - `SolarWebClient.GetChartAsync` reads `Consumers` from `GetAnalysisChart` (two requests as above; the device
-  list may be kept in memory for the session of the client, refreshed when a request fails or once a day) and
-  normalizes it to the shape the client wants: `Id` = the stable device part, `Name` = the device's name with an
-  `Energiezähler (...)` wrapper stripped, values negated (consumption positive), `Unit` as sent, `ChartType`
-  `column`, `Color` null (the client colours by id), `Index` null, `IsPremiumFeature` false, `SumValue` without
-  the minus. Everything else (cache, pacing, tick, back-off, completeness via the last day's production day
+  list is kept in memory for a day, read for `interval=month` and today in UTC, and read again before the next
+  chart when it is empty, belongs to another PV system, or the chart request was answered `specialView: "error"`
+  or could not be read) and normalizes it to the shape the client wants: `Id` = the device GUID, matched by the
+  series name's device part to `deviceChannels.devices[].displayName` (a series of no listed device keeps the id
+  suffix), `Name` = the device's `displayName` with an `Energiezähler (...)` wrapper stripped for sub-meters only,
+  an empty series for every listed device without data, values negated (consumption positive), `Unit` as sent,
+  `ChartType` `column`, `Color` null (the client colours by id), `Index` null, `IsPremiumFeature` false, `SumValue`
+  without the minus. Everything else (cache, pacing, tick, back-off, completeness via the last day's production day
   chart) is the existing machinery: the tick reads `Consumers` for month, year and all like the other views.
-- Both requests go through the gate and count as requests (spacing).
+- Both requests go through the gate as one request of the service (`AskAsync`): the service spaces the pairs, and
+  the two requests of a pair go out back to back, as the page's own do.
 - Tests: parser/normalizer on a recorded, **anonymized** answer (the repo is public: fake GUIDs, generic device
   names), the device filter, the two-step request against the fake client, the tick including the view, the
   controller's 400 for a day.
@@ -81,10 +85,11 @@ GET /Chart/GetAnalysisChart?pvSystemId=<guid>&year=Y&month=M&day=D&interval=day|
   consumers per category, clamped at 0, `Loc` string "Other" (new resource, every culture file that has the
   others).
 - **Colours by consumer id**, stable across views and periods: a fixed palette of distinct colours not used by the
-  balance series (grey, green, yellow, orange, purple of the Wattpilot in production), assigned by sorted name so
-  the same consumer gets the same colour every time; "Other" a neutral colour.
-- `SolarWebChartRenderer`: two `Bars` groups per category, side by side (e.g. positions `x - 0.2` and `x + 0.2`,
-  width ~0.38); without consumers exactly today's drawing.
+  balance series (grey, green, yellow, orange, purple of the Wattpilot in production), assigned by position in the
+  consumers sorted by id (the server sends every listed consumer, an empty series where it had nothing), so a
+  consumer keeps its colour as long as the device list does; "Other" a pale blue-grey.
+- `SolarWebChartRenderer`: two `Bars` groups per category, side by side (positions `x - 0.21` and `x + 0.21`,
+  width 0.36); without consumers exactly today's drawing.
 - Tooltip: the column under the pointer (left or right half of the category) - balance rows + total as today,
   or consumer rows + total. The view's code-behind passes the x coordinate; the model decides.
 - Tests: model with consumers (unit conversion, "Other", clamping, colours stable, group assignment, tooltip per
@@ -94,3 +99,10 @@ GET /Chart/GetAnalysisChart?pvSystemId=<guid>&year=Y&month=M&day=D&interval=day|
 
 Tests green (`HomeAutomationServerTests`), `.claude/memory/SolarWeb.md` updated, this plan's status noted at the
 end, branch pushed for the developer to test against the real server.
+
+## Status
+
+Implemented on 2026-12-02 on branch `claude/project-thread-y8wz6e`, the findings of the review included (the device
+GUID as the id with an empty series per device without data, colours by sorted id over all of them, the balance
+drawn before the consumers, "Other" null before any metering). Waiting for the developer's live test against the
+real server.

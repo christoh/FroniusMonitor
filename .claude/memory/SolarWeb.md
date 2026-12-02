@@ -18,6 +18,7 @@ paths:
   - HomeAutomationClient/HomeAutomationClient/Contracts/IWebClientService.cs
   - HomeAutomationClient/HomeAutomationClient/Services/WebClientService.cs
   - HomeAutomationServerTests/UnitTests/SolarWebChartModelTests.cs
+  - HomeAutomationServerTests/UnitTests/SolarWebChartRendererTests.cs
   - HomeAutomationServerTests/UnitTests/Avalonia/SolarWebChartViewTests.cs
   - HomeAutomationServerTests/UnitTests/Avalonia/SolarWebChartViewModelTests.cs
   - HomeAutomationServerTests/UnitTests/Fakes/FakeSolarWebWebClient.cs
@@ -104,24 +105,38 @@ GET /Chart/GetAnalysisChart?pvSystemId=<guid>&year=Y&month=M&day=D&interval=mont
   `meterLocation` `grid`/`sub`/`none`, `isMeterOrConsumerDevice`). A consumer is
   `isMeterOrConsumerDevice && meterLocation != "grid"` (the grid meter would add a computed "total minus
   sub-meters" series; inverters are not meter devices). The day interval exists at Solar.web (kW, 5 min) but is
-  not used: `Consumers` has no day chart, and the client throws `ArgumentException` for it too.
-- **`SolarWebClient`** reads the device list with a request without `devices=` (same interval and date) and keeps
-  it **in memory** (`ConsumerDevices`: PV system id, when, ids) for `ConsumerDevicesLifetime` (1 day); it is read
-  again after that, for another PV system id, and **every time while it is empty** - then that listing answer is
-  the chart, without series, and no second request goes out. Both requests are `GetJsonAsync`, so the login
-  works as for every chart. The service counts the pair as one request and spaces the pairs, not the two
-  requests of a pair: they go out back to back, as the page's own do, at most once a day.
-- **`SolarWebConsumersParser`** (next to `SolarWebChartParser`, whose `Parse` does the Highcharts part) picks the
-  device ids and normalises the answer: `Id` = the series id after the first `_` (`99_`, `237_`, ... is the
-  channel and differs per interval; the device part is stable), `Name` = the part after `" | "` with a wrapper
-  `<word> (<inner>)` that is the whole name reduced to `<inner>` (`Energiezähler (Kühlschrank)` -> `Kühlschrank`;
-  `Energy meter (x)`, two words, stays), values negated (Solar.web sends consumption negative; a zero stays `+0`),
-  `Unit` as sent (`Wh`, `kWh` or `MWh` by size), `ChartType` `column`, `Color` and `Index` null (Solar.web hands
-  colours out by position per request; the client colours by id), `IsPremiumFeature` **false** - Solar.web sets
-  it on every analysis answer, data or not, and the tick would otherwise take the view for a locked Premium one
-  and read it once a day only -, `SumValue` without the leading minus. A series has no point for a date without
-  consumption (sparse). `SolarWebConsumersParserTests` holds an **anonymised** November 2026 answer (the repo is
-  public: made-up GUIDs and series ids, generic device names).
+  not used: `Consumers` has no day chart, and the client throws `ArgumentException` for it too - the text of that
+  refusal is `SolarWebPeriod.ThrowIfNoDayChart`, used by the service, the client and the fake alike.
+- **`SolarWebClient`** reads the device list with a request without `devices=` - **always `interval=month` for
+  today in UTC**, not for the period asked for (the PV system's own today is not known there, and for a list of
+  devices a few hours do not matter) - and keeps it **in memory** (`ConsumerDevices`: PV system id, when, the
+  `SolarWebConsumerDevice`s with id, `displayName` and `meterLocation`) for `ConsumerDevicesLifetime` (1 day); it
+  is read again after that, for another PV system id, **every time while it is empty** - then the chart is one
+  without series and no second request goes out -, and after a chart answer that was `specialView: "error"` or
+  could not be read (see below). Both requests are `GetJsonAsync`, so the login works as for every chart. The
+  service counts the pair as one request and spaces the pairs, not the two requests of a pair: they go out back
+  to back, as the page's own do, the listing at most once a day.
+- **`specialView: "error"` to the request with `devices=` is a failure**, not an empty chart:
+  `SolarWebConsumersParser.Parse` throws `InvalidDataException`, the client drops its device list, and the
+  service does what it does with every `InvalidDataException` - serves the cached chart where there is one, stores
+  nothing.
+- **`SolarWebConsumersParser`** (next to `SolarWebChartParser`, whose `Parse` does the Highcharts part) lists the
+  consumer devices and normalises the answer against them. A series `name` is `"<channel> | <device displayName>"`
+  and its id's suffix is **not** the device GUID, so a series is matched by the device part of its name to a
+  device's `displayName` (exact, ordinal, each device once): `Id` = the device GUID, `Name` =
+  `SolarWebConsumerDevice.Name` - the `displayName`, reduced to `<inner>` **only for a `meterLocation` `sub`
+  device** whose name is `<one word> (<inner>)` (`Energiezähler (Kühlschrank)` -> `Kühlschrank`; a Wattpilot
+  `Tanke (Garage)` keeps its name - the wrapper rule alone used to mangle such names). A series that matches no
+  device keeps the old id (after the first `_`) and the device part of its name as it is. **Every listed consumer
+  device without a series gets an empty one** (no points, the unit of the others or `kWh`): Solar.web sends no
+  series at all for a device without data in the period, and the client needs the whole set for its colours.
+  Further: values negated (Solar.web sends consumption negative; a zero stays `+0`), `Unit` as sent (`Wh`, `kWh`
+  or `MWh` by size), `ChartType` `column`, `Color` and `Index` null (Solar.web hands colours out by position per
+  request; the client colours by id), `IsPremiumFeature` **false** - Solar.web sets it on every analysis answer,
+  data or not, and the tick would otherwise take the view for a locked Premium one and read it once a day only -,
+  `SumValue` without the leading minus. A series has no point for a date without consumption (sparse).
+  `SolarWebConsumersParserTests` holds an **anonymised** November 2026 answer (the repo is public: made-up GUIDs
+  and series ids, generic device names).
 - Everything else is the machinery of the other views: cached under `ChartView = Consumers`, the tick reads it
   for this month, this year and the whole history (and the recently ended ones) with the same completeness
   witness, a client is served the cache.
@@ -347,30 +362,44 @@ data: `DeviceVisibility` does not list it for guests.
   `VerticalLine` is the crosshair; `Plot.Reset()` drops it. No touch support yet, the developer's choice.
 - **The consumers beside the consumption** (added 2026-12-02, plan `.claude/plans/SolarWebConsumers-plan.md`):
   for `Consumption` and an interval other than `Day` the view model also asks for `SolarWebView.Consumers` of the
-  same period - both requests started at once, one load number - and builds `SolarWebChartModel.Build(chart,
-  consumers)`. `Consumers` is never a radio button. A consumers answer that is not 200 is logged as a warning
-  (`ConsumersOf`) and the balance is drawn alone; only the balance's failure shows the HTTP error. In the model the
+  same period - both requests started at once, one load number. **The balance is drawn as soon as it arrives**
+  (`Build(chart)`, busy text cleared), and when the consumers arrive the model is built again with them
+  (`Build(chart, consumers)`) - only if the load number still matches. `Consumers` is never a radio button. A
+  consumers answer that is not 200 is logged as a warning (`ConsumersOf`) and the balance stays drawn alone; only
+  the balance's failure shows the HTTP error. A changed handler starts the load through
+  `ViewModelBase.HandleTaskExceptions(Load)`, `Load` itself is a `TaskExceptionHandler`. In the model the
   consumers are a **second column group**: `SolarWebChartSeries.Group` (`BalanceGroup` 0, `ConsumersGroup` 1,
   `HasConsumers`), values converted from their unit to the balance's `LeftAxisUnit` (`energyFactors`: Wh, kWh,
-  MWh; a consumer in another unit is dropped; without balance series the first consumer's unit is the axis'),
-  a date only a consumer has becomes a category with an empty balance column. Stack order bottom-up **by name**
-  (current culture, ignoring case, then id), so the legend reads alphabetically, and **"Other" on top**
-  (`OtherId`, `Loc.OtherConsumers`, light grey #C8C8C8): balance total (non-forecast stacked left-axis columns)
-  minus the consumers, clamped at 0, so the right column ends where the left one does unless the consumers
-  exceed it. `LeftAxisMaximum` takes the higher of the two stacks. A consumers chart with no series (or none with
-  points) leaves the model exactly as without it; a day ignores consumers. **Colours by id**
-  (`ConsumerColors`): ten distinct colours (`consumerColors`: blue, red, teal, brown, pink, cyan, olive, indigo,
-  salmon, slate - none of `knownColors`, none too dark for the dark dialog), each id preferring the entry its
-  FNV-1a hash (mod 10) points at; within one chart colliding ids are taken in ordinal order and a later one moves
-  to the next free entry. So a colour is the same in every view and period **as long as the colliding consumers
-  are the same**: a period in which the winner of a collision is missing (the overall chart before the
-  sub-meters existed) can give the loser its preferred colour instead. Tooltip: the left half of a category (and
-  its centre) is the balance as before, the right half (`x > category`) the consumers' rows, top first, zero
-  values left out, total named `Consumption`. The renderer stacks each group on its own bases: with consumers at
-  `x - 0.2` and `x + 0.2`, width 0.38, otherwise at `x`, 0.75 as before; the crosshair stays on the category.
-  Tests: `SolarWebChartModelTests` (conversion, Other and its clamping, colours, groups, tooltip per half,
-  unchanged without consumers) and `SolarWebChartViewModelTests` (a `DispatchProxy` web client,
-  `FakeSolarWebWebClient`, behind `HeadlessAvalonia.Reset`).
+  MWh; a consumer with values in another unit is dropped; without balance series the first consumer's unit is the
+  axis'), a date only a consumer has becomes a category with an empty balance column. Stack order bottom-up **by
+  name** (current culture, ignoring case, then id), so the legend reads alphabetically, and **"Other" on top**
+  (`OtherId`, `Loc.OtherConsumers`, a pale blue-grey #B0C4DE - light steel blue, clearly apart from the
+  balance's grid grey #999999 on the dark and on the light dialog background): balance total (non-forecast stacked
+  left-axis columns, `StackSum`) minus the consumers, clamped at 0, so the right column ends where the left one
+  does unless the consumers exceed it - and **null where no consumer has a value** for the category (a date before
+  any metering gets no grey twin column and no tooltip row). `LeftAxisMaximum` takes the higher of the two stacks
+  (`StackSum` per group). The empty series the server sends for a consumer without data are in the model (all
+  values null) but draw nothing and add no legend entry or tooltip row. **A consumers chart none of whose series
+  has a value is no consumers**: the model is exactly the one without it; a day ignores consumers. **Colours by
+  id** (`ConsumerColors`): ten distinct colours (`consumerColors`: blue, red, teal, brown, pink, cyan, raspberry
+  #C2185B, indigo, salmon, slate - none of `knownColors`, none too dark for the dark dialog, the olive of the first
+  version gone because it read as a dull cousin of the battery green and the yellows), handed out over **all**
+  consumer series of the chart, the empty ones included: the ids sorted ordinal, palette index = position, from the
+  start again after ten. Because the server lists every consumer device in every consumers chart, a consumer keeps
+  its colour in every view and period as long as the device list is the same; a device that is added or removed
+  can move the colours of the ids sorted after it. Tooltip: the left half of a category (and its centre) is the
+  balance as before, the right half (`position > category`) the consumers' rows, top first, zero and null values
+  left out, total named `Consumption`. The renderer stacks each group on its own bases: with consumers at
+  `x - PairOffset` and `x + PairOffset` (0.21), each `PairColumnWidth` (0.36) wide - 0.06 apart, 0.22 to the next
+  pair -, otherwise at `x`, `SingleColumnWidth` 0.75 as before; the crosshair stays on the category.
+  Tests: `SolarWebChartModelTests` (conversion, Other with its clamping and its null, colours by sorted id
+  surviving a period where one consumer is an empty series, the wrap after ten, groups, tooltip per half,
+  unchanged without consumers or with consumers without values), `SolarWebChartRendererTests` (the plottables of a
+  `Plot` nobody renders: the pair's positions and widths, the gap, no bars and no legend for an empty consumer,
+  one centred column without consumers) and `SolarWebChartViewModelTests` (a `DispatchProxy` web client,
+  `FakeSolarWebWebClient`, with `AnswerAsync` to hold the consumers back in a `TaskCompletionSource`, behind
+  `HeadlessAvalonia.Reset`, which every test calls again in a `finally`). Verified 2026-12-02 by rendering a
+  German consumption month headless (30 days, four consumers, one in Wh, one empty) in both themes.
 - **`SolarWebChartRenderer`** draws it with ScottPlot: `Bars` with `ValueBase` for the stacks and `NumericManual`
   ticks for the categories, `FillY` between cumulative arrays for the areas, `Scatter` per stretch for the lines.
   **The ranges are locked with axis rules** (`LockedVertical`, `LockedHorizontal`), not only set: the second chart

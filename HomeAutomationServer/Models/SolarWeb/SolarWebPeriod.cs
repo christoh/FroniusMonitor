@@ -7,6 +7,18 @@ namespace De.Hochstaetter.HomeAutomationServer.Models.SolarWeb;
 /// </summary>
 public static class SolarWebPeriod
 {
+    /// <summary>
+    ///     Refuses a day chart of a view that has none - the two Premium views and <see cref="SolarWebView.Consumers" />
+    ///     - with <see cref="ArgumentException" />, which the controller answers with <c>400</c>.
+    /// </summary>
+    public static void ThrowIfNoDayChart(SolarWebInterval interval, SolarWebView view)
+    {
+        if (interval == SolarWebInterval.Day && !view.HasDayChart())
+        {
+            throw new ArgumentException($"There is no day chart of {view}; that view exists for a month, a year and the whole history", nameof(view));
+        }
+    }
+
     /// <summary>The first day of the period that contains <paramref name="date" />.</summary>
     public static DateOnly Normalize(SolarWebInterval interval, DateOnly date) => interval switch
     {

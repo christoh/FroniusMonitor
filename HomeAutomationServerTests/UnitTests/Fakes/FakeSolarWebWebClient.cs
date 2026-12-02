@@ -20,6 +20,12 @@ public class FakeSolarWebWebClient : DispatchProxy
     public Func<SolarWebInterval, SolarWebView, DateOnly, ApiResult<SolarWebChart>> Answer { get; set; } =
         (interval, view, date) => Ok(new SolarWebChart { Interval = interval, View = view, Period = date });
 
+    /// <summary>
+    /// Where set, what a request is answered with instead of <see cref="Answer"/>, as a task, so that a test can hold
+    /// one answer back (a <see cref="TaskCompletionSource{TResult}"/>) while the other arrives.
+    /// </summary>
+    public Func<SolarWebInterval, SolarWebView, DateOnly, Task<ApiResult<SolarWebChart>>>? AnswerAsync { get; set; }
+
     public static ApiResult<SolarWebChart> Ok(SolarWebChart chart) => new() { Status = HttpStatusCode.OK, Payload = chart };
 
     public static (IWebClientService Service, FakeSolarWebWebClient Fake) Create()
@@ -42,6 +48,6 @@ public class FakeSolarWebWebClient : DispatchProxy
 
         var (interval, view, date) = ((SolarWebInterval)args[0]!, (SolarWebView)args[1]!, (DateOnly)args[2]!);
         Requests.Enqueue((interval, view, date));
-        return Task.FromResult(Answer(interval, view, date));
+        return AnswerAsync?.Invoke(interval, view, date) ?? Task.FromResult(Answer(interval, view, date));
     }
 }

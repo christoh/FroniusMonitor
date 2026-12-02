@@ -19,7 +19,9 @@ namespace De.Hochstaetter.HomeAutomationClient.ViewModels.Dialogs;
 /// <para>
 /// The consumption of a month, a year or the whole history comes with the <see cref="SolarWebView.Consumers"/>
 /// chart of the same period, asked for at the same time, which the model draws as a second column beside the
-/// balance. That view is not a choice of its own. When only the consumers fail, the balance is drawn alone.
+/// balance. That view is not a choice of its own. The balance is drawn as soon as it arrives, and the model is
+/// built again with the consumers when they arrive, unless the user has chosen something else meanwhile. When only
+/// the consumers fail, the balance stays drawn alone.
 /// </para>
 /// </remarks>
 public sealed partial class SolarWebChartViewModel(DialogParameters parameters) : DialogBase<DialogParameters, bool, SolarWebChartView>(parameters)
@@ -189,12 +191,12 @@ public sealed partial class SolarWebChartViewModel(DialogParameters parameters) 
         _ => Date,
     };
 
-    /// <summary>Nothing awaits a changed handler; the load reports its own failures through TaskExceptionHandler.</summary>
+    /// <summary>Nothing awaits a changed handler, so the load is started through the guard for work nobody can await.</summary>
     private void LoadGuarded()
     {
         if (isInitialized)
         {
-            _ = Load();
+            HandleTaskExceptions(Load);
         }
     }
 
@@ -207,7 +209,6 @@ public sealed partial class SolarWebChartViewModel(DialogParameters parameters) 
         // Both at once: the consumers are a second request to the server, and to Solar.web where it has not cached them.
         var consumersRequest = View == SolarWebView.Consumption && Interval != SolarWebInterval.Day ? webClient.GetSolarWebChart(Interval, SolarWebView.Consumers, date) : null;
         var result = await webClient.GetSolarWebChart(Interval, View, date).ConfigureAwait(true);
-        var consumers = consumersRequest == null ? null : await consumersRequest.ConfigureAwait(true);
 
         if (number != loadNumber)
         {
@@ -225,8 +226,21 @@ public sealed partial class SolarWebChartViewModel(DialogParameters parameters) 
             return;
         }
 
+        // The balance at once; the consumers, which may take longer, join it when they come.
         IsPremiumFeature = chart.IsPremiumFeature;
-        ChartModel = SolarWebChartModel.Build(chart, ConsumersOf(consumers));
+        ChartModel = SolarWebChartModel.Build(chart);
+
+        if (consumersRequest == null)
+        {
+            return;
+        }
+
+        var consumers = ConsumersOf(await consumersRequest.ConfigureAwait(true));
+
+        if (number == loadNumber && consumers != null)
+        {
+            ChartModel = SolarWebChartModel.Build(chart, consumers);
+        }
     });
 
     /// <summary>The consumers chart, or <see langword="null"/> where there is none to draw; a failed request is logged, not shown, so that it never costs the balance.</summary>

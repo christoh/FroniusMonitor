@@ -145,10 +145,7 @@ public sealed class SolarWebService(
     {
         var settings = Configured();
 
-        if (interval == SolarWebInterval.Day && !view.HasDayChart())
-        {
-            throw new ArgumentException($"There is no day chart of {view}; that view exists for a month, a year and the whole history", nameof(view));
-        }
+        SolarWebPeriod.ThrowIfNoDayChart(interval, view);
 
         return FetchChartAsync(settings, interval, view, SolarWebPeriod.Normalize(interval, date), IsGoodEnoughForAClient, token);
     }

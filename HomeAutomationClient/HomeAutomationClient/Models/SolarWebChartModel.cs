@@ -168,13 +168,16 @@ public sealed class SolarWebChartModel
     /// <summary>The id of the series that fills the consumers' column up to the balance's: the consumption no consumer measured.</summary>
     public const string OtherId = "OtherConsumers";
 
-    /// <summary>A neutral light grey, apart from the balance's darker grid grey.</summary>
-    private static readonly HaColor otherColor = HaColor.FromArgb(255, 0xC8, 0xC8, 0xC8);
+    /// <summary>
+    /// A pale blue-grey (light steel blue): neutral, but clearly not the balance's grid grey #999999, on the dark
+    /// dialog background as on the light one.
+    /// </summary>
+    private static readonly HaColor otherColor = HaColor.FromArgb(255, 0xB0, 0xC4, 0xDE);
 
     /// <summary>
     /// The colours of the consumers: ten clearly distinct ones, none of them a colour of the balance in
     /// <see cref="knownColors"/> (no grey, green, yellow, orange, light blue or the Wattpilot's purple), and none so
-    /// dark that it disappears on the dark dialog background.
+    /// dark that it disappears on the dark dialog background. Handed out by position, see <see cref="ConsumerColors"/>.
     /// </summary>
     private static readonly HaColor[] consumerColors =
     [
@@ -184,7 +187,7 @@ public sealed class SolarWebChartModel
         HaColor.FromArgb(255, 0x8C, 0x56, 0x4B), // brown
         HaColor.FromArgb(255, 0xE3, 0x77, 0xC2), // pink
         HaColor.FromArgb(255, 0x00, 0xBC, 0xD4), // cyan
-        HaColor.FromArgb(255, 0x80, 0x80, 0x00), // olive
+        HaColor.FromArgb(255, 0xC2, 0x18, 0x5B), // raspberry
         HaColor.FromArgb(255, 0x5C, 0x6B, 0xC0), // indigo
         HaColor.FromArgb(255, 0xFA, 0x80, 0x72), // salmon
         HaColor.FromArgb(255, 0x54, 0x6E, 0x7A), // slate
@@ -201,9 +204,9 @@ public sealed class SolarWebChartModel
     /// <summary>
     /// Builds the model of <paramref name="chart"/>, and with <paramref name="consumers"/> - the
     /// <see cref="SolarWebView.Consumers"/> chart of the same period - a second column beside each column of the
-    /// balance: one segment per consumer and <see cref="OtherId"/> for what the consumers do not account for. A day
-    /// chart has no consumers, and a consumers chart without a series adds nothing, so the model is then exactly the
-    /// one of <paramref name="chart"/> alone.
+    /// balance: one segment per consumer and <see cref="OtherId"/> for what the consumers do not account for, where
+    /// any consumer has a value. A day chart has no consumers, and a consumers chart none of whose series has a value
+    /// adds nothing, so the model is then exactly the one of <paramref name="chart"/> alone.
     /// </summary>
     public static SolarWebChartModel Build(SolarWebChart chart, SolarWebChart? consumers = null)
     {
@@ -219,20 +222,33 @@ public sealed class SolarWebChartModel
             return BuildOverTime(chart, drawable, leftUnit);
         }
 
-        // Only what can be put on the balance's axis: a consumer in a unit that does not convert is left out rather
-        // than drawn at a wrong height. Without balance series the consumers bring the unit themselves.
-        var meters = consumers?.Series.Where(s => s.Points.Count > 0).ToList() ?? [];
+        // The colours over every consumer the server lists, the empty series of the ones without data in the period
+        // included, so that a consumer has the same colour in every chart as long as the list of devices is the same.
+        var all = consumers?.Series ?? [];
+        var colors = ConsumerColors(all.Select(s => s.Id));
 
+        // Only what can be put on the balance's axis: a consumer in a unit that does not convert is left out rather
+        // than drawn at a wrong height. Without balance series the consumers bring the unit themselves. An empty
+        // series has nothing to convert and stays.
         if (leftUnit.Length == 0)
         {
-            leftUnit = meters.Select(s => s.Unit).FirstOrDefault(u => energyFactors.ContainsKey(u)) ?? string.Empty;
+            leftUnit = all.Where(HasValues).Select(s => s.Unit).FirstOrDefault(u => energyFactors.ContainsKey(u)) ?? string.Empty;
         }
 
-        meters = meters.Where(s => energyFactors.ContainsKey(s.Unit) && energyFactors.ContainsKey(leftUnit)).ToList();
-        return BuildCategorical(chart, drawable, leftUnit, meters);
+        var meters = all.Where(s => energyFactors.ContainsKey(leftUnit) && (s.Points.Count == 0 || energyFactors.ContainsKey(s.Unit))).ToList();
+
+        // Consumers none of which has a value are no consumers: the chart is the balance alone, exactly as without them.
+        if (!meters.Any(HasValues))
+        {
+            meters = [];
+        }
+
+        return BuildCategorical(chart, drawable, leftUnit, meters, colors);
     }
 
-    private static SolarWebChartModel BuildCategorical(SolarWebChart chart, List<SolarWebSeries> drawable, string leftUnit, List<SolarWebSeries> meters)
+    private static bool HasValues(SolarWebSeries series) => series.Points.Any(p => p.Value != null);
+
+    private static SolarWebChartModel BuildCategorical(SolarWebChart chart, List<SolarWebSeries> drawable, string leftUnit, List<SolarWebSeries> meters, IReadOnlyDictionary<string, HaColor> colors)
     {
         // The categories are every date any series has a value for, in order; a series without a value for one
         // of them gets a null there, so the columns of the other series still stand at the right place. A date only
@@ -257,27 +273,30 @@ public sealed class SolarWebChartModel
 
         // What the balance column adds up to: the stacked columns on the left axis without the forecast, which is
         // not consumption. Taken before the consumers join the list.
-        var balanceTotals = Enumerable.Range(0, categories.Count).Select(c => series.Where(s => s.Kind == SolarWebSeriesKind.StackedColumn && !s.OnRightAxis && !s.IsForecast).Sum(s => s.Values[c] ?? 0)).ToList();
+        var balanceTotals = Enumerable.Range(0, categories.Count).Select(c => StackSum(series.Where(s => !s.IsForecast), c)).ToList();
 
         if (meters.Count > 0)
         {
             // Bottom first by name, so that the legend reads alphabetically, and "Other" on top: it is the remainder up
             // to the height of the balance, and the metered consumers stand on the axis where they compare from date to date.
-            var colors = ConsumerColors(meters.Select(s => s.Id));
-
+            // An empty series - a listed consumer without data in the period - is in the list, but has nothing to draw.
             var consumerSeries = meters
                 .OrderBy(s => s.Name, StringComparer.CurrentCultureIgnoreCase)
                 .ThenBy(s => s.Id, StringComparer.Ordinal)
-                .Select(s => new SolarWebChartSeries(s.Id, s.Name, colors[s.Id], SolarWebSeriesKind.StackedColumn, false, ValuesOf(s, energyFactors[s.Unit] / energyFactors[leftUnit]), []) { Group = ConsumersGroup })
+                .Select(s => new SolarWebChartSeries(s.Id, s.Name, colors[s.Id], SolarWebSeriesKind.StackedColumn, false, ValuesOf(s, s.Points.Count == 0 ? 1 : energyFactors[s.Unit] / energyFactors[leftUnit]), []) { Group = ConsumersGroup })
                 .ToList();
 
-            var other = Enumerable.Range(0, categories.Count).Select(c => (double?)Math.Max(0, balanceTotals[c] - consumerSeries.Sum(s => s.Values[c] ?? 0))).ToList();
+            // Where no consumer has a value - a date before any metering - there is no "Other" either, so the balance
+            // stands alone there rather than beside a grey twin of itself.
+            var other = Enumerable.Range(0, categories.Count)
+                .Select(c => consumerSeries.Any(s => s.Values[c] != null) ? Math.Max(0, balanceTotals[c] - StackSum(consumerSeries, c)) : (double?)null)
+                .ToList();
             consumerSeries.Add(new SolarWebChartSeries(OtherId, Loc.OtherConsumers, otherColor, SolarWebSeriesKind.StackedColumn, false, other, []) { Group = ConsumersGroup });
             series.AddRange(consumerSeries);
         }
 
         // Each column stacks on its own, so the highest of either decides the axis.
-        var stackTops = Enumerable.Range(0, categories.Count).SelectMany(c => series.Where(s => s.Kind == SolarWebSeriesKind.StackedColumn && !s.OnRightAxis).GroupBy(s => s.Group).Select(g => g.Sum(s => s.Values[c] ?? 0))).ToList();
+        var stackTops = Enumerable.Range(0, categories.Count).SelectMany(c => series.GroupBy(s => s.Group).Select(g => StackSum(g, c))).ToList();
         var lineTops = series.Where(s => s.Kind != SolarWebSeriesKind.StackedColumn && !s.OnRightAxis).SelectMany(s => s.Values).Select(v => v ?? 0);
 
         return new SolarWebChartModel
@@ -295,6 +314,10 @@ public sealed class SolarWebChartModel
             LeftAxisMaximum = Maximum(stackTops.Concat(lineTops)),
         };
     }
+
+    /// <summary>What the stacked columns on the left axis among <paramref name="column"/> add up to in <paramref name="category"/>.</summary>
+    private static double StackSum(IEnumerable<SolarWebChartSeries> column, int category) =>
+        column.Where(s => s.Kind == SolarWebSeriesKind.StackedColumn && !s.OnRightAxis).Sum(s => s.Values[category] ?? 0);
 
     private static SolarWebChartModel BuildOverTime(SolarWebChart chart, List<SolarWebSeries> drawable, string leftUnit)
     {
@@ -339,23 +362,23 @@ public sealed class SolarWebChartModel
     }
 
     /// <summary>
-    /// The tooltip of the column at <paramref name="x"/> - the position on the category axis, where category
+    /// The tooltip of the column at <paramref name="position"/> - the position on the category axis, where category
     /// <c>n</c> is centred on <c>n</c> - or <see langword="null"/> off the columns. The rows are the stacked series
     /// with a value other than zero there, top of the stack first, then the lines; under them the total of the stack,
     /// named after the view, and in the production view the share of it not fed into the grid, which is what
     /// Solar.web calls self-consumption. With consumers the right half of a category is the consumers' column: its
     /// rows are the consumers and "Other", its total the consumption.
     /// </summary>
-    public SolarWebChartTooltip? TooltipForCategory(double x)
+    public SolarWebChartTooltip? TooltipForCategory(double position)
     {
-        var category = (int)Math.Round(x);
+        var category = (int)Math.Round(position);
 
-        if (!IsCategorical || double.IsNaN(x) || category < 0 || category >= CategoryDates.Count)
+        if (!IsCategorical || double.IsNaN(position) || category < 0 || category >= CategoryDates.Count)
         {
             return null;
         }
 
-        var group = HasConsumers && x > category ? ConsumersGroup : BalanceGroup;
+        var group = HasConsumers && position > category ? ConsumersGroup : BalanceGroup;
 
         var rows = RowOrder(group)
             .Select(s => (Series: s, Value: s.Values[category]))
@@ -514,39 +537,16 @@ public sealed class SolarWebChartModel
     }
 
     /// <summary>
-    /// A colour per consumer id that stays the same from one chart to the next, whatever view, period or other
-    /// consumers there are - as far as ten colours allow. Each id prefers the palette entry its FNV-1a hash points at
-    /// (stable across processes and platforms, unlike <see cref="string.GetHashCode()"/>); where two ids of one chart
-    /// prefer the same entry, the ids are taken in ordinal order and a later one moves on to the next free entry. Only
-    /// with more than ten consumers do two share a colour.
+    /// A colour per consumer id: the ids sorted (ordinal), each taking the palette entry at its position, from the
+    /// start again after the tenth. The server lists every consumer device in every consumers chart - one without data
+    /// in the period as an empty series - so a consumer keeps its colour in every view and period as long as the list
+    /// of devices is the same; a device added or removed can move the colours of the ones after it.
     /// </summary>
-    public static IReadOnlyDictionary<string, HaColor> ConsumerColors(IEnumerable<string> ids)
-    {
-        var taken = new bool[consumerColors.Length];
-        var result = new Dictionary<string, HaColor>(StringComparer.Ordinal);
-
-        foreach (var id in ids.Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal))
-        {
-            var preferred = (int)(Fnv1A(id) % (uint)consumerColors.Length);
-            var slot = Enumerable.Range(0, consumerColors.Length).Select(i => (preferred + i) % consumerColors.Length).FirstOrDefault(i => !taken[i], preferred);
-            taken[slot] = true;
-            result[id] = consumerColors[slot];
-        }
-
-        return result;
-    }
-
-    private static uint Fnv1A(string text)
-    {
-        var hash = 2166136261;
-
-        foreach (var c in text)
-        {
-            hash = (hash ^ c) * 16777619;
-        }
-
-        return hash;
-    }
+    public static IReadOnlyDictionary<string, HaColor> ConsumerColors(IEnumerable<string> ids) =>
+        ids.Distinct(StringComparer.Ordinal)
+            .Order(StringComparer.Ordinal)
+            .Select((id, i) => (id, Color: consumerColors[i % consumerColors.Length]))
+            .ToDictionary(x => x.id, x => x.Color, StringComparer.Ordinal);
 
     private static double Maximum(IEnumerable<double> values)
     {

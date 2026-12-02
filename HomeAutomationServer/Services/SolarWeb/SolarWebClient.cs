@@ -83,42 +83,52 @@ public sealed class SolarWebClient : ISolarWebClient, IDisposable
 
     /// <summary>
     ///     The <see cref="SolarWebView.Consumers" /> chart from the analysis page. Solar.web answers a month, a year
-    ///     or the whole history only with <c>devices=</c>, and the device ids come from an answer without them, so the
+    ///     or the whole history only with <c>devices=</c>, and the devices come from an answer without them, so the
     ///     list is read first where the one in memory is older than <see cref="ConsumerDevicesLifetime" />, belongs to
     ///     another PV system, or is empty. A system without consumers gets a chart without series.
     /// </summary>
+    /// <remarks>
+    ///     The list is always read for the current month (today in UTC), not for the period asked for: it is the
+    ///     devices of today that are kept for a day, and the PV system's own today is not known here - for a list of
+    ///     devices the difference of a few hours does not matter. An answer to the chart request that is
+    ///     <c>specialView: "error"</c>, or that cannot be read, drops the list, so that the next call reads it again.
+    /// </remarks>
     private async Task<SolarWebChart> GetConsumersChartAsync(SolarWebSettings settings, SolarWebInterval interval, DateOnly date, CancellationToken token)
     {
-        if (interval == SolarWebInterval.Day)
-        {
-            throw new ArgumentException($"There is no day chart of {SolarWebView.Consumers}", nameof(interval));
-        }
-
+        SolarWebPeriod.ThrowIfNoDayChart(interval, SolarWebView.Consumers);
         var period = SolarWebPeriod.Normalize(interval, date);
         var devices = consumerDevices;
 
-        if (devices == null || devices.PvSystemId != settings.PvSystemId || devices.Ids.Count == 0 || clock.GetUtcNow() - devices.ReadAt >= ConsumerDevicesLifetime)
+        if (devices == null || devices.PvSystemId != settings.PvSystemId || devices.Devices.Count == 0 || clock.GetUtcNow() - devices.ReadAt >= ConsumerDevicesLifetime)
         {
-            var listing = await GetJsonAsync(settings, AnalysisChartUri(settings, interval, date, []), token).ConfigureAwait(false);
-            devices = new ConsumerDevices(settings.PvSystemId, clock.GetUtcNow(), SolarWebConsumersParser.ConsumerDeviceIds(listing));
+            var today = DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime);
+            var listing = await GetJsonAsync(settings, AnalysisChartUri(settings, SolarWebInterval.Month, today, []), token).ConfigureAwait(false);
+            devices = new ConsumerDevices(settings.PvSystemId, clock.GetUtcNow(), SolarWebConsumersParser.ConsumerDevices(listing));
             consumerDevices = devices;
 
             if (logger.IsEnabled(LogLevel.Information))
             {
-                logger.LogInformation("Solar.web lists {Count} consumer devices for PV system {PvSystemId}", devices.Ids.Count, settings.PvSystemId);
+                logger.LogInformation("Solar.web lists {Count} consumer devices for PV system {PvSystemId}", devices.Devices.Count, settings.PvSystemId);
             }
 
-            if (devices.Ids.Count == 0)
+            if (devices.Devices.Count == 0)
             {
-                // Nothing to ask for: the answer without devices has no series, and that is the chart.
-                var empty = SolarWebConsumersParser.Parse(listing, settings.PvSystemId, interval, period, clock.GetUtcNow().UtcDateTime);
-                empty.Series.Clear();
-                return empty;
+                // Nothing to ask for, and nothing to draw.
+                return new SolarWebChart { PvSystemId = settings.PvSystemId, Interval = interval, View = SolarWebView.Consumers, Period = period, FetchedUtc = clock.GetUtcNow().UtcDateTime };
             }
         }
 
-        var json = await GetJsonAsync(settings, AnalysisChartUri(settings, interval, date, devices.Ids), token).ConfigureAwait(false);
-        return SolarWebConsumersParser.Parse(json, settings.PvSystemId, interval, period, clock.GetUtcNow().UtcDateTime);
+        var json = await GetJsonAsync(settings, AnalysisChartUri(settings, interval, date, devices.Devices.Select(d => d.Id)), token).ConfigureAwait(false);
+
+        try
+        {
+            return SolarWebConsumersParser.Parse(json, settings.PvSystemId, interval, period, clock.GetUtcNow().UtcDateTime, devices.Devices);
+        }
+        catch (InvalidDataException)
+        {
+            consumerDevices = null;
+            throw;
+        }
     }
 
     public async Task<SolarWebFirmwareStatus> GetFirmwareStatusAsync(SolarWebSettings settings, CancellationToken token = default)
@@ -318,5 +328,5 @@ public sealed class SolarWebClient : ISolarWebClient, IDisposable
     public void Dispose() => client.Dispose();
 
     /// <summary>The consumer devices of one PV system, and when Solar.web listed them.</summary>
-    private sealed record ConsumerDevices(string PvSystemId, DateTimeOffset ReadAt, IReadOnlyList<string> Ids);
+    private sealed record ConsumerDevices(string PvSystemId, DateTimeOffset ReadAt, IReadOnlyList<SolarWebConsumerDevice> Devices);
 }

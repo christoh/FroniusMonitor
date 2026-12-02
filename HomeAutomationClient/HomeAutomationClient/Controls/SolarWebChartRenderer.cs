@@ -12,6 +12,15 @@ namespace De.Hochstaetter.HomeAutomationClient.Controls;
 /// </summary>
 public static class SolarWebChartRenderer
 {
+    /// <summary>The width of the one column of a category without consumers.</summary>
+    public const double SingleColumnWidth = 0.75;
+
+    /// <summary>The width of each of the two columns of a category with consumers.</summary>
+    public const double PairColumnWidth = 0.36;
+
+    /// <summary>How far the two columns of a pair stand left and right of the category: 0.06 apart, 0.22 to the next pair.</summary>
+    public const double PairOffset = 0.21;
+
     public static void Render(Plot plot, SolarWebChartModel model, EnergyChartPalette palette)
     {
         var (foreground, _) = ChartTheme.Apply(plot, palette);
@@ -56,7 +65,7 @@ public static class SolarWebChartRenderer
     {
         var count = model.CategoryLabels.Count;
         var twoColumns = model.HasConsumers;
-        var size = twoColumns ? 0.38 : 0.75;
+        var size = twoColumns ? PairColumnWidth : SingleColumnWidth;
         var bases = new Dictionary<int, double[]>();
 
         // The columns first, then the lines over them, whatever order the stack puts them in.
@@ -73,7 +82,7 @@ public static class SolarWebChartRenderer
             }
 
             // Each column has a stack of its own; the left one is the balance's, the right one the consumers'.
-            var offset = twoColumns ? (series.Group == SolarWebChartModel.ConsumersGroup ? 0.2 : -0.2) : 0;
+            var offset = twoColumns ? (series.Group == SolarWebChartModel.ConsumersGroup ? PairOffset : -PairOffset) : 0;
 
             if (!bases.TryGetValue(series.Group, out var stack))
             {

@@ -652,7 +652,28 @@ public sealed class SolarWebServiceTests : IDisposable
         var consumers = await service.GetChartAsync(SolarWebInterval.Year, SolarWebView.Consumers, today, TestContext.Current.CancellationToken);
         Assert.Equal(3, client.Requests);
         Assert.Equal(new DateOnly(2026, 1, 1), consumers.Period);
-        Assert.Equal("Fridge", Assert.Single(consumers.Series).Name);
+        Assert.Equal(["Fridge", "Washing machine"], consumers.Series.Select(s => s.Name));
+    }
+
+    [Fact]
+    public async Task Consumers_that_solar_web_answers_with_an_error_keep_the_cached_chart()
+    {
+        await service.StartAsync(TestContext.Current.CancellationToken);
+        await service.TickAsync(TestContext.Current.CancellationToken);
+        var month = new DateOnly(2026, 9, 1);
+        var cached = store.Charts.Single(c => c is { Interval: SolarWebInterval.Month, View: SolarWebView.Consumers } && c.Period == month);
+
+        // SolarWebClient turns specialView "error" into InvalidDataException; the next tick stores nothing for it.
+        clock.Now = noon.AddMinutes(20);
+        client.FailWhen = (interval, view, _) => interval == SolarWebInterval.Month && view == SolarWebView.Consumers ? new InvalidDataException("specialView error") : null;
+        await service.TickAsync(TestContext.Current.CancellationToken);
+
+        Assert.Contains(client.Asked.Skip(21), a => a is { Interval: SolarWebInterval.Month, View: SolarWebView.Consumers });
+        var kept = store.Charts.Single(c => c is { Interval: SolarWebInterval.Month, View: SolarWebView.Consumers } && c.Period == month);
+        Assert.Equal(cached.FetchedUtc, kept.FetchedUtc);
+
+        var served = await service.GetChartAsync(SolarWebInterval.Month, SolarWebView.Consumers, today, TestContext.Current.CancellationToken);
+        Assert.Equal(cached.FetchedUtc, served.FetchedUtc);
     }
 
     [Fact]

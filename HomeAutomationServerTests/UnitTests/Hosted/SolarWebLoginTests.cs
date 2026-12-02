@@ -43,6 +43,7 @@ public sealed class SolarWebLoginTests : IAsyncLifetime
     private string? lastLoginBody;
     private readonly List<QueryString> analysisRequests = [];
     private bool noConsumers;
+    private bool errorWithDevices;
 
     public async ValueTask InitializeAsync()
     {
@@ -85,9 +86,9 @@ public sealed class SolarWebLoginTests : IAsyncLifetime
                 return Results.Content("<html><head><title>Request Rejected</title><style>body{color:red}</style></head><body><script>var x=1;</script>The requested URL was rejected. Please consult with your administrator.<br><br>Your support ID is: 4711</body></html>", "text/html");
             }
 
-            if (context.Request.Cookies["SolarWebSession"] != "yes")
+            if (LoginWithoutSession(context) is { } login)
             {
-                return Results.Redirect($"/Account/ExternalLogin?ReturnUrl={Uri.EscapeDataString(context.Request.Path + context.Request.QueryString)}");
+                return login;
             }
 
             return Results.Content(ChartJson, "application/json; charset=utf-8");
@@ -96,12 +97,17 @@ public sealed class SolarWebLoginTests : IAsyncLifetime
         // The analysis page: without devices= the device list and no series, with them the consumers' chart.
         app.MapGet("/Chart/GetAnalysisChart", (HttpContext context) =>
         {
-            if (context.Request.Cookies["SolarWebSession"] != "yes")
+            if (LoginWithoutSession(context) is { } login)
             {
-                return Results.Redirect($"/Account/ExternalLogin?ReturnUrl={Uri.EscapeDataString(context.Request.Path + context.Request.QueryString)}");
+                return login;
             }
 
             analysisRequests.Add(context.Request.QueryString);
+
+            if (errorWithDevices && context.Request.Query.ContainsKey("devices"))
+            {
+                return Results.Content(SolarWebConsumersParserTests.MonthWithoutDevices, "application/json; charset=utf-8");
+            }
 
             if (noConsumers)
             {
@@ -113,9 +119,9 @@ public sealed class SolarWebLoginTests : IAsyncLifetime
 
         app.MapGet("/Firmware/GetComponentUpdateInfos", (HttpContext context) =>
         {
-            if (context.Request.Cookies["SolarWebSession"] != "yes")
+            if (LoginWithoutSession(context) is { } login)
             {
-                return Results.Redirect($"/Account/ExternalLogin?ReturnUrl={Uri.EscapeDataString(context.Request.Path + context.Request.QueryString)}");
+                return login;
             }
 
             return Results.Content(SolarWebFirmwareTests.Answer, "application/json; charset=utf-8");
@@ -309,38 +315,43 @@ public sealed class SolarWebLoginTests : IAsyncLifetime
     [Fact]
     public async Task The_consumers_are_asked_for_with_every_consumer_device_after_the_device_list_and_the_list_is_kept_for_a_day()
     {
-        var chart = await client.GetChartAsync(settings, SolarWebInterval.Month, SolarWebView.Consumers, new DateOnly(2026, 11, 15), TestContext.Current.CancellationToken);
+        var chart = await client.GetChartAsync(settings, SolarWebInterval.Year, SolarWebView.Consumers, new DateOnly(2025, 11, 15), TestContext.Current.CancellationToken);
 
-        // Logged in like any other chart; the first request learns the devices, the second asks for the consumers.
+        // Logged in like any other chart; the first request learns the devices - always for the current month, today in
+        // UTC, whatever was asked for - the second asks for the consumers.
         Assert.Equal(1, loginPosts);
         Assert.Equal(2, analysisRequests.Count);
         var listing = Query(analysisRequests[0]);
         Assert.False(listing.ContainsKey("devices"));
+        Assert.Equal("month", listing["interval"].ToString());
+        Assert.Equal(["2026", "9", "20"], new[] { listing["year"].ToString(), listing["month"].ToString(), listing["day"].ToString() });
         var asked = Query(analysisRequests[1]);
         Assert.Equal([SolarWebConsumersParserTests.WallboxId, SolarWebConsumersParserTests.FridgeId, SolarWebConsumersParserTests.WasherId], asked["devices"].ToArray());
         Assert.Equal(["wattpilotenergy", "subenergyload"], asked["channels"].ToArray());
-        Assert.Equal("month", asked["interval"].ToString());
+        Assert.Equal("year", asked["interval"].ToString());
         Assert.Equal(PvSystemId, asked["pvSystemId"].ToString());
-        Assert.Equal(["2026", "11", "15"], new[] { asked["year"].ToString(), asked["month"].ToString(), asked["day"].ToString() });
+        Assert.Equal(["2025", "11", "15"], new[] { asked["year"].ToString(), asked["month"].ToString(), asked["day"].ToString() });
         Assert.Equal("false", asked["compareView"].ToString());
         Assert.Equal("false", asked["kwhkwpView"].ToString());
 
         Assert.Equal(SolarWebView.Consumers, chart.View);
-        Assert.Equal(new DateOnly(2026, 11, 1), chart.Period);
+        Assert.Equal(new DateOnly(2025, 1, 1), chart.Period);
         Assert.False(chart.IsPremiumFeature);
-        Assert.Equal(["Garage wallbox", "Fridge"], chart.Series.Select(s => s.Name));
+        Assert.Equal(["Wallbox (Garage)", "Fridge", "Washing machine"], chart.Series.Select(s => s.Name));
+        Assert.Equal([SolarWebConsumersParserTests.WallboxId, SolarWebConsumersParserTests.FridgeId, SolarWebConsumersParserTests.WasherId], chart.Series.Select(s => s.Id));
 
         // The next chart, another interval, uses the list in memory: one request.
-        await client.GetChartAsync(settings, SolarWebInterval.Year, SolarWebView.Consumers, new DateOnly(2026, 11, 15), TestContext.Current.CancellationToken);
+        await client.GetChartAsync(settings, SolarWebInterval.Month, SolarWebView.Consumers, new DateOnly(2026, 11, 15), TestContext.Current.CancellationToken);
         Assert.Equal(3, analysisRequests.Count);
         Assert.True(Query(analysisRequests[2]).ContainsKey("devices"));
-        Assert.Equal("year", Query(analysisRequests[2])["interval"].ToString());
+        Assert.Equal("month", Query(analysisRequests[2])["interval"].ToString());
 
         // A day later the list is read again.
         clock.Now = clock.Now.AddDays(1);
         await client.GetChartAsync(settings, SolarWebInterval.All, SolarWebView.Consumers, new DateOnly(2026, 11, 15), TestContext.Current.CancellationToken);
         Assert.Equal(5, analysisRequests.Count);
         Assert.False(Query(analysisRequests[3]).ContainsKey("devices"));
+        Assert.Equal("21", Query(analysisRequests[3])["day"].ToString());
 
         // So it is for another PV system.
         settings.PvSystemId = "7a6b5c4d-3e2f-4a1b-9c8d-7e6f5a4b3c2d";
@@ -351,6 +362,22 @@ public sealed class SolarWebLoginTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task An_error_to_the_request_with_devices_fails_and_drops_the_device_list()
+    {
+        errorWithDevices = true;
+        await Assert.ThrowsAsync<InvalidDataException>(() => client.GetChartAsync(settings, SolarWebInterval.Month, SolarWebView.Consumers, new DateOnly(2026, 11, 15), TestContext.Current.CancellationToken));
+        Assert.Equal(2, analysisRequests.Count);
+
+        // The list was dropped: the next call reads it again before it asks for the consumers.
+        errorWithDevices = false;
+        var chart = await client.GetChartAsync(settings, SolarWebInterval.Month, SolarWebView.Consumers, new DateOnly(2026, 11, 15), TestContext.Current.CancellationToken);
+        Assert.Equal(4, analysisRequests.Count);
+        Assert.False(Query(analysisRequests[2]).ContainsKey("devices"));
+        Assert.True(Query(analysisRequests[3]).ContainsKey("devices"));
+        Assert.Equal(3, chart.Series.Count);
+    }
+
+    [Fact]
     public async Task A_system_without_consumers_gets_an_empty_chart_and_there_is_no_day_chart_of_the_consumers()
     {
         noConsumers = true;
@@ -358,16 +385,22 @@ public sealed class SolarWebLoginTests : IAsyncLifetime
 
         Assert.Empty(chart.Series);
         Assert.False(chart.IsPremiumFeature);
-        Assert.Equal("November 2026", chart.Title);
+        Assert.Equal(SolarWebView.Consumers, chart.View);
+        Assert.Equal(new DateOnly(2026, 11, 1), chart.Period);
         Assert.Single(analysisRequests);
 
-        // An empty list is not kept: a consumer may turn up any time, and the listing is the answer anyway.
+        // An empty list is not kept: a consumer may turn up any time.
         await client.GetChartAsync(settings, SolarWebInterval.Month, SolarWebView.Consumers, new DateOnly(2026, 11, 15), TestContext.Current.CancellationToken);
         Assert.Equal(2, analysisRequests.Count);
 
         await Assert.ThrowsAsync<ArgumentException>(() => client.GetChartAsync(settings, SolarWebInterval.Day, SolarWebView.Consumers, new DateOnly(2026, 11, 15), TestContext.Current.CancellationToken));
         Assert.Equal(2, analysisRequests.Count);
     }
+
+    /// <summary>What Solar.web answers a request without its session cookie: the redirect into the login, or <see langword="null"/> with the cookie.</summary>
+    private static IResult? LoginWithoutSession(HttpContext context) => context.Request.Cookies["SolarWebSession"] == "yes"
+        ? null
+        : Results.Redirect($"/Account/ExternalLogin?ReturnUrl={Uri.EscapeDataString(context.Request.Path + context.Request.QueryString)}");
 
     private static Dictionary<string, Microsoft.Extensions.Primitives.StringValues> Query(QueryString query) => Microsoft.AspNetCore.WebUtilities.QueryHelpers.ParseQuery(query.Value);
 
