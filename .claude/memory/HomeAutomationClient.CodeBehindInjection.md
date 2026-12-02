@@ -36,6 +36,13 @@ pages did those lines by hand before, some with `GetRegistered`, which threw in 
 is handed its view model and inherits the start from `DialogView` (see [[DialogSystem.Lifecycle]]), and
 `PowerFlowView` starts its view model on every `Loaded` and stops it on `Unloaded` rather than once.
 
+**A control that shows part of a singleton somebody else starts uses `ShareViewModel<T>()`** (same file, since
+2026-12-02): it resolves `T` and sets it as the control's own `DataContext`, and does **not** call `Initialize`.
+`AppMenuBar` and `DisplaySwitches` are the two. They show `MainViewModel` in `MainView` and in every desktop window
+that has the bars, and `MainViewModel.Initialize` is the login - `UseViewModel` would log in once more for each
+window. `MainView` keeps starting it. They set the data context themselves rather than inheriting it because in a
+`ChildWindow` the inherited one is the window; without a container it is set to null, not left to inherit.
+
 The same file has `FollowApplicationTheme(handler)`, for a view that has to react to the application switching
 between light and dark itself: it subscribes `Application.Current.ActualThemeVariantChanged` on `Loaded` and
 unsubscribes on `Unloaded`. The four detail pages, `DashboardView` and `InverterControl` each wrote that pair by hand

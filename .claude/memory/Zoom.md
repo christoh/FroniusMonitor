@@ -49,7 +49,8 @@ Where the scopes are today:
 
 - **`MainView`**, which covers the menu bar, the content and the switches at the bottom - the whole main window on
   every head, and on a head without windows it covers the detail pages too, because they are shown inside it.
-- **`ChildWindow`**, so each detail page the desktop opens in a window of its own is covered by that window. It
+- **`ChildWindow`**, so each detail page the desktop opens in a window of its own is covered by that window -
+  its menu bar and switches included (`AppMenuBar`, `DisplaySwitches`, since 2026-12-02), as in `MainView`. It
   carries dialogs as well; they contain no `ZoomBox`, and a scope that finds none leaves the event alone, so their
   scroll viewers still scroll.
 

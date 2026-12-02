@@ -11,6 +11,10 @@ paths:
   - HomeAutomationClient/HomeAutomationClient/Controls/InitialWindowSize.cs
   - HomeAutomationClient/HomeAutomationClient/MessageBoxes/**
   - HomeAutomationClient/HomeAutomationClient/Views/MainView.axaml
+  - HomeAutomationClient/HomeAutomationClient/Controls/AppMenuBar.axaml
+  - HomeAutomationClient/HomeAutomationClient/Controls/AppMenuBar.axaml.cs
+  - HomeAutomationClient/HomeAutomationClient/Controls/DisplaySwitches.axaml
+  - HomeAutomationClient/HomeAutomationClient/Controls/DisplaySwitches.axaml.cs
   - HomeAutomationClient/HomeAutomationClient/Views/ChildWindow.axaml
   - HomeAutomationClient/HomeAutomationClient/Views/ChildWindow.axaml.cs
   - HomeAutomationClient/HomeAutomationClient/Contracts/IDialogPresenter.cs
@@ -34,7 +38,7 @@ below the line `presenter.Create(...)` is the presenter's.
 
 | Part | Role |
 |---|---|
-| `DialogParameters` | What the caller asks for: `Title`, `ShowCloseBox`, `IsMoveable`, `IsModal`, `IsResizeable`, `StaysInMainView`, `WindowKey`, `IsModalWindow`. Derive for more (`MessageBox`). |
+| `DialogParameters` | What the caller asks for: `Title`, `ShowCloseBox`, `IsMoveable`, `IsModal`, `IsResizeable`, `StaysInMainView`, `ShowsMenuBarAndSwitches`, `WindowKey`, `IsModalWindow`. Derive for more (`MessageBox`). |
 | `DialogBase<TParameters, TResult, TBody>` | The base of every dialog view model. Owns showing, waiting, closing. |
 | `TBody` | The view: a `ContentControl` implementing `IDialogControl`, with a public parameterless constructor (`new()` constraint). Every body of the client derives from `DialogView` for that. |
 | `DialogView` | `Views/Dialogs/DialogView.cs`, the base of every dialog body since 2026-10-24: a `UserControl` that implements `IDialogControl` and starts the view model's `Initialize` - see "What a dialog view model looks like". |
@@ -42,7 +46,8 @@ below the line `presenter.Create(...)` is the presenter's.
 | `IPagePresenter` | The same for a detail page, which has the same two answers. |
 | `MainViewPresenter` | Both, inside `MainView`: the dialog frame and the one content host. Every head but the desktop. |
 | `WindowPresenter` | Both, as windows. The desktop only. |
-| `ChildWindow` | The window a dialog or a page goes in: chrome, a content host and a busy animation. |
+| `ChildWindow` | The window a dialog or a page goes in: chrome, a content host and a busy animation over it, and - where `ShowsMenuBarAndSwitches` is on - `AppMenuBar` above and `DisplaySwitches` below, each in a `LazyPanel`. |
+| `AppMenuBar` / `DisplaySwitches` | `Controls/`, since 2026-12-02: the menu bar and the three display switches, one control each, in `MainView` and in the windows that ask for them. Their data context is the `MainViewModel` singleton, set by themselves - see "Which windows have the menu bar and the switches". |
 | `InitialWindowSize` | Two optional attached properties a detail page - or, since 2026-09-16, a dialog body - sets on its own root to say how big its window opens. |
 | `DialogQueueItem` | One shown dialog - its body and its live parameters - held by `MainViewModel.CurrentDialog`. Only `MainViewPresenter` uses it. |
 | `MainView.axaml` | The host of that presenter: dimming layer, dialog frame, title bar, body, busy animation. |
@@ -98,6 +103,11 @@ where it leaves the property at its default and looks like a switch that does no
 happened to "Always fully color gauges" between 2026-09-15, when the detail pages were given windows, and
 2026-09-19.
 
+**The menu bar and the switches in a page window are not an exception to this** (since 2026-12-02). They do not
+find `MainViewModel` through the tree either: `AppMenuBar` and `DisplaySwitches` take it from the container
+themselves (`ShareViewModel`, see [[HomeAutomationClient.CodeBehindInjection]]), because what they would inherit in
+a `ChildWindow` is the window. The page under them still has nothing above it that is the app.
+
 Application state that the detail pages read travels as an **application resource** instead, which every window
 shares whoever opened it: `MainViewModel.PublishColorAllTicks` writes `ColorAllTicks` under
 `MainViewModel.ColorAllTicksResourceKey` from the constructor and on every change, and the
@@ -134,6 +144,42 @@ now listens for the event on every gated command.
 **Switching pages stays allowed while a dialog is up.** That is what the menu bar is left usable for, and only the
 commands that would open a second dialog are held back. The commands *inside* a dialog need no gate: `MainView`
 puts only the top dialog's body in the tree, so the buttons of the one underneath cannot be clicked at all.
+
+## Which windows have the menu bar and the switches
+
+Since 2026-12-02 every desktop window that shows a view of the app has the menu bar of `MainView` at the top and its
+display switches at the bottom, so the user can work from any window without going back to the main one. They are
+**one control each**, `Controls/AppMenuBar.axaml` and `Controls/DisplaySwitches.axaml`, moved out of `MainView.axaml`
+verbatim; `MainView` and `ChildWindow` both embed them, and nothing of either exists twice.
+
+| Window | Bars | Why |
+|---|---|---|
+| Every page window (`WindowPresenter.Show`: inverter, battery, smart meter, WattPilot, power flow) | yes | A page is a view of the app like the dashboard |
+| The price chart and the Solar.web chart | yes, `ShowsMenuBarAndSwitches = true` in `MainViewModel.ShowEnergyChart` / `ShowSolarWebChart` | A view of data, not a form |
+| Gen24 and WattPilot settings, server settings, user management and the user editor, change password, About, price components, every message box | no | A form that configures something, or a question; the switches mean nothing there |
+| The login | - | Stays in `MainView`, where both are already (and hidden until `IsReady`) |
+
+- **`ChildWindow.ShowsMenuBarAndSwitches`** (styled, default false) switches both. `WindowPresenter.Show` sets it for
+  every page; `WindowDialogPresentation` copies `DialogParameters.ShowsMenuBarAndSwitches` in its constructor. The
+  parameter is `init`-only and read once, like `StaysInMainView`, and `MainViewPresenter` ignores it: inside
+  `MainView` both bars are on screen already, around the dialog frame.
+- **Built only where asked for.** Each bar sits in a `LazyPanel` whose `IsVisible` is the flag, so a message box or
+  a settings form never builds them at all. `AppMenuBarTests` checks that neither is in such a window's tree.
+- **The bars do not start `MainViewModel`.** They set their own data context with `ShareViewModel`, not
+  `UseViewModel`: `MainViewModel.Initialize` is the login, and a start per window would be a login per window.
+  `MainView` is the one that starts it, as before. Without a `MainViewModel` in the container (the designer, a test
+  that has none) their data context is null and `FallbackValue=False` keeps them hidden.
+- **The window is still the size asked for.** `SetInitialSize` / `InitialWindowSize` give the size of the window, so
+  with the bars the body gets their height (about 32 each) less; a content-sized dimension grows by it instead. No
+  compensation on purpose - the declared sizes are adjusted by looking, as they were measured. The chart dialogs,
+  whose lifted `Width`/`Height` become the window size (see "Resizing"), lose that height from the chart.
+- **A closed window lets go of its tree** (`ChildWindow.OnClosed` sets `Content = null`). The bars are bound to a
+  singleton that outlives every window - property changes, commands' `CanExecuteChanged`, the flyouts' item
+  sources. Measured headless: a closed Avalonia window takes its tree off the visual tree but leaves it in the
+  logical one, under the window, so without this the bars stayed attached. Nothing reads the tree after the close:
+  `WindowPresenter`'s `Closed` handler only forgets the key, and `HostedContent` is a property, left as it was.
+- **The bars' commands act on the main view model, wherever they are clicked.** Details opens a page window,
+  Settings a dialog window, Log out takes every window down - from a page window exactly as from the main one.
 
 ## Showing and waiting
 
@@ -178,7 +224,8 @@ the others. `Title` is the exception - it is read once, when the dialog is put u
 before the body has run its `Initialize`.
 
 **When you add a parameter,** add it to `DialogParameters` and bind `CurrentDialog.Parameters.<Name>` in
-`MainView.axaml` with a `FallbackValue`, because `CurrentDialog` is null while no dialog is shown. Then decide
+`MainView.axaml` with a `FallbackValue`, because `CurrentDialog` is null while no dialog is shown - unless, like
+`StaysInMainView` and `ShowsMenuBarAndSwitches`, it means nothing inside the main view. Then decide
 what a window does with it: `WindowDialogPresentation` follows `IsResizeable` and `Title` through
 `DialogParameters.PropertyChanged` and reads the rest once, when the dialog goes up.
 
@@ -227,7 +274,8 @@ In the dialog frame. A window is modal or not by `IsModalWindow` instead - see "
 `MainView.axaml`:
 
 - the dimming layer (`DisableBrush`) is only visible for a modal dialog, and it swallows pointer input,
-- the main content and the tick-color switch are disabled through `BoolInverter`,
+- the main content and the display switches are disabled through `BoolInverter` (the switches bind it inside
+  `DisplaySwitches`, so in a desktop window too - where it is only ever true for the login, which has no window),
 - the busy animation over the dialog body is only visible for a modal dialog.
 
 A non-modal dialog leaves the views live. The overlay grid itself has **no background** on purpose: a panel
@@ -363,6 +411,8 @@ attached properties on the page's own root, set in its XAML:
   `Window.HandleResized` drops the auto-sizing of the dimension the user drags, that one only, so a window the
   user made narrower still grows in height as the consumers wrap into more rows.
   `A_content_sized_page_window_follows_content_that_arrives_after_opening` pins it.
+- **It is the size of the window, menu bar and switches included** where the window has them (since 2026-12-02,
+  every page window): the page gets their height less. See "Which windows have the menu bar and the switches".
 - **It is read by the presenter, not by the window.** `ChildWindow` has no idea that what is on it is a page;
   `WindowPresenter.Show` reads the properties off the page and calls `ChildWindow.SetInitialSize`. Inside
   `MainView` the properties are simply not read - a page fills the view it is put in - and that is not an error:
@@ -467,6 +517,13 @@ that the dialog window goes with it and its caller is released. The shutdown its
 because the headless session is one lifetime for the whole run.
 `A_non_modal_dialog_is_not_owned_by_the_window_it_was_opened_from` is the other half: no `Owner`, `CenterScreen`,
 and the dialog window still standing with its caller still waiting after the main window has closed.
+
+`AppMenuBarTests` pins "Which windows have the menu bar and the switches": a page window has both, the menu bar
+above the page and the switches below it, and grows by them; a dialog with default parameters and a message box
+have neither and build neither; a dialog that asks gets both; the bars' data context is the container's
+`MainViewModel`, creating them starts no login (no extra window, no dialog in the queue), and a switch in a page
+window writes `IncludeInverterPower` and follows it; a closed window has let go of its tree, logically too; and
+`MainView` has exactly one of each.
 
 `GaugeColoringTests` pins the paragraph above: a gauge in a `GaugeGroups` panel in a window with no `MainView`
 anywhere follows the switch, a window opened later starts the way the switch stands, and the resource carries the

@@ -10,7 +10,8 @@ paths:
   - HomeAutomationClient/HomeAutomationClient/Contracts/IPowerDisplayOptions.cs
   - HomeAutomationClient/HomeAutomationClient/Converters/PowerFlowConverters.cs
   - HomeAutomationClient/HomeAutomationClient/App.axaml
-  - HomeAutomationClient/HomeAutomationClient/Views/MainView.axaml
+  - HomeAutomationClient/HomeAutomationClient/Controls/AppMenuBar.axaml
+  - HomeAutomationClient/HomeAutomationClient/Controls/DisplaySwitches.axaml
   - Fronius/Contracts/IPowerConsumer1P.cs
   - Fronius/Contracts/IPowerConsumer3P.cs
   - Fronius/Contracts/IPowerMeter1P.cs

@@ -74,7 +74,7 @@ cases. The WPF gauge was left as it is. See [[Dashboard.Loading]].
 
 ## What a gauge is told at runtime, and what only by a style
 
-`ColorAllTicks` changes while the app runs - a menu item in WPF, a switch in the main view in Avalonia - so both
+`ColorAllTicks` changes while the app runs - a menu item in WPF, a switch in `DisplaySwitches` in Avalonia - so both
 apps watch it: WPF with a `DependencyPropertyDescriptor`, Avalonia through `OnPropertyChanged` and an application
 resource (see [[DialogSystem.Lifecycle]] for why a resource and not a binding). `DialShowsAbsoluteValue` is set by
 a style and never changes, so the WPF templates deliberately do **not** watch it; the Avalonia one recomputes on

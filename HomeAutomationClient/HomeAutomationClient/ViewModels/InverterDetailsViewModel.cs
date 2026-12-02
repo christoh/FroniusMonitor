@@ -57,7 +57,7 @@ public partial class InverterDetailsViewModel : ViewModelBase
     public partial Gen24System Gen24System { get; set; } = null!;
 
     /// <summary>
-    /// The gauge settings live on the singleton main view model, next to the switch in the main view.
+    /// The gauge settings live on the singleton main view model, next to its switch in DisplaySwitches.
     /// </summary>
     public MainViewModel MainViewModel => mainViewModel;
 

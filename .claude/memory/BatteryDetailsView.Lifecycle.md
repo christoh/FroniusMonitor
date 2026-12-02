@@ -65,7 +65,7 @@ That setter is the only part that differs from the other three detail views.
 
 **`ColorAllTicks` comes from neither this view nor its view model.** The `WrapPanel.GaugeGroups` style in
 `Styles/DetailViews.axaml` sets it from the application resource `MainViewModel.ColorAllTicksResourceKey`, which
-the main view's switch writes. A resource and not a binding up the tree, because on the desktop this page stands
+the switch in `DisplaySwitches` writes. A resource and not a binding up the tree, because on the desktop this page stands
 in a window that has no `MainView` above it - see [[DialogSystem.Lifecycle]].
 
 ## Known gaps

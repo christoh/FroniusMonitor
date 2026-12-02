@@ -20,10 +20,27 @@
             <Setter Property="Foreground" Value="{DynamicResource ForegroundBrush}" />
         </Style>
     </Window.Styles>
-    <Panel>
-        <ContentPresenter Content="{Binding HostedContent}" />
-        <!-- The busy animation of a dialog belongs in the dialog's own window; MainView has one of its own for the
-             dialogs it hosts itself. It shows nothing while BusyText is null. -->
-        <c:BusyAnimation BusyText="{Binding BusyText}" />
-    </Panel>
+    <Grid RowDefinitions="Auto,*,Auto">
+        <!-- The menu bar and the switches of MainView, for a window that asks for them (ShowsMenuBarAndSwitches): every
+             page window and the dialogs that are a view of data. LazyPanel, so that the many windows that do not ask -
+             every message box, every settings form - never build them at all. Both take MainViewModel as their data
+             context themselves; this window's own is the window. -->
+        <c:LazyPanel Grid.Row="0" IsVisible="{Binding ShowsMenuBarAndSwitches}">
+            <Template>
+                <c:AppMenuBar />
+            </Template>
+        </c:LazyPanel>
+        <Panel Grid.Row="1">
+            <ContentPresenter Content="{Binding HostedContent}" />
+            <!-- The busy animation of a dialog belongs in the dialog's own window; MainView has one of its own for the
+                 dialogs it hosts itself. It shows nothing while BusyText is null. It covers the content only, not the
+                 bars, as in MainView. -->
+            <c:BusyAnimation BusyText="{Binding BusyText}" />
+        </Panel>
+        <c:LazyPanel Grid.Row="2" IsVisible="{Binding ShowsMenuBarAndSwitches}">
+            <Template>
+                <c:DisplaySwitches />
+            </Template>
+        </c:LazyPanel>
+    </Grid>
 </Window>

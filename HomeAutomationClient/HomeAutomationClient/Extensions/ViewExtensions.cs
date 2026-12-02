@@ -36,6 +36,31 @@ public static class ViewExtensions
 
             return viewModel;
         }
+
+        /// <summary>
+        /// Gives a control the view model the container holds for it and does <b>not</b> start its
+        /// <see cref="ViewModelBase.Initialize"/> - for a control that shows part of a singleton somebody else owns and
+        /// starts. <c>AppMenuBar</c> and <c>DisplaySwitches</c> are the two: they show <see cref="MainViewModel"/> in
+        /// <c>MainView</c> and in every desktop window that has the bars, and <c>MainView</c> is the one that starts it.
+        /// </summary>
+        /// <remarks>
+        /// <para>
+        /// <see cref="UseViewModel{T}"/> would be wrong here: <see cref="MainViewModel.Initialize"/> is the login, so a
+        /// second start for every window that shows the menu bar would be a second login for every window.
+        /// </para>
+        /// <para>
+        /// The data context is set on the control itself rather than inherited, because what it would inherit is not
+        /// always the view model: in a <c>ChildWindow</c> it is the window. In the designer, which has no container,
+        /// it is set to <see langword="null"/>, so the compiled bindings never see the wrong type either.
+        /// </para>
+        /// </remarks>
+        /// <returns>The view model, or <see langword="null"/> in the designer.</returns>
+        public T? ShareViewModel<T>() where T : ViewModelBase
+        {
+            var viewModel = IoC.TryGetRegistered<T>();
+            view.DataContext = viewModel;
+            return viewModel;
+        }
     }
 
     extension(Control view)

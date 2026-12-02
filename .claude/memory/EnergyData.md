@@ -157,8 +157,8 @@ exempt from VAT stays as it is, and a negative market price gets negative VAT, w
 ## The client
 
 - `UpdateService.EnergyChartData` (+ `HasEnergyData`, `EnergyChartDataChanged`) - read once with
-  `GetEnergyData()` at start (404 is "no chart"), replaced whole on every hub message. `MainView` shows the
-  **Electricity Price** menu button only while `HasEnergyData`.
+  `GetEnergyData()` at start (404 is "no chart"), replaced whole on every hub message. The menu bar
+  (`Controls/AppMenuBar.axaml`) shows the **Electricity Price** entry only while `HasEnergyData`.
 - `EnergyChartViewModel` (`DialogBase`, resizeable, `IsResizeable` on from the start) owns every choice - buy or
   market, net or gross, today, tomorrow or a historic day, the two switches for productions and weather - and
   works an `EnergyChartModel` out of the data: **plain numbers and captions, local times, no charting type**.

@@ -13,7 +13,7 @@ public partial class SmartMeterDetailsViewModel(IUpdateService updateService, Ma
     public IUpdateService UpdateService => updateService;
 
     /// <summary>
-    /// The gauge settings live on the singleton main view model, next to the switch in the main view.
+    /// The gauge settings live on the singleton main view model, next to its switch in DisplaySwitches.
     /// </summary>
     public MainViewModel MainViewModel => mainViewModel;
 }

@@ -5,18 +5,22 @@ namespace De.Hochstaetter.HomeAutomationClient.Views;
 /// <summary>
 /// The window the desktop head puts a dialog or a detail page in. It is the standard window chrome of the
 /// operating system plus the two things the dialog frame of <c>MainView</c> also provides: somewhere to put the
-/// body, and a busy animation over it.
+/// body, and a busy animation over it - and, where <see cref="ShowsMenuBarAndSwitches"/> asks for them, the menu
+/// bar of the app above the body and its display switches below, the same two controls <c>MainView</c> has.
 /// </summary>
 /// <remarks>
-/// <see cref="StyledElement.DataContext"/> is the window itself, so that the two bindings in the XAML are
-/// compiled ones with no view model in between. Nothing inherits it: every body that goes in here - a dialog
-/// view, a detail page - assigns its own <c>DataContext</c> in its constructor.
+/// <see cref="StyledElement.DataContext"/> is the window itself, so that the bindings in the XAML are compiled
+/// ones with no view model in between. Nothing inherits it: every body that goes in here - a dialog view, a
+/// detail page - assigns its own <c>DataContext</c> in its constructor, and so do <c>AppMenuBar</c> and
+/// <c>DisplaySwitches</c>, which take the <see cref="MainViewModel"/> singleton.
 /// </remarks>
 public partial class ChildWindow : Window
 {
     public static readonly StyledProperty<object?> HostedContentProperty = AvaloniaProperty.Register<ChildWindow, object?>(nameof(HostedContent));
 
     public static readonly StyledProperty<string?> BusyTextProperty = AvaloniaProperty.Register<ChildWindow, string?>(nameof(BusyText));
+
+    public static readonly StyledProperty<bool> ShowsMenuBarAndSwitchesProperty = AvaloniaProperty.Register<ChildWindow, bool>(nameof(ShowsMenuBarAndSwitches));
 
     private double contentMaximumWidth = double.PositiveInfinity;
     private double contentMaximumHeight = double.PositiveInfinity;
@@ -44,6 +48,22 @@ public partial class ChildWindow : Window
     {
         get => GetValue(BusyTextProperty);
         set => SetValue(BusyTextProperty, value);
+    }
+
+    /// <summary>
+    /// Whether the window shows the menu bar of the app at the top and its display switches at the bottom, as
+    /// <c>MainView</c> does. Off by default: a message box or a form that configures something has no use for them.
+    /// <see cref="Services.Presentation.WindowPresenter"/> turns it on for every page window, and a dialog asks
+    /// for it through <see cref="Models.Dialogs.DialogParameters.ShowsMenuBarAndSwitches"/>.
+    /// </summary>
+    /// <remarks>
+    /// Set before the window is shown. The two controls are built the first time this is true and the window is
+    /// laid out, so a window that never asks never builds them.
+    /// </remarks>
+    public bool ShowsMenuBarAndSwitches
+    {
+        get => GetValue(ShowsMenuBarAndSwitchesProperty);
+        set => SetValue(ShowsMenuBarAndSwitchesProperty, value);
     }
 
     public ChildWindow()
@@ -140,9 +160,17 @@ public partial class ChildWindow : Window
     /// two are independent, so a fixed width with a content driven height is a valid combination.
     /// </summary>
     /// <remarks>
+    /// <para>
+    /// The size is the size of the <b>window</b>, not of the body. Where <see cref="ShowsMenuBarAndSwitches"/> is on,
+    /// the menu bar and the switches take their height out of it, so the body gets that much less; a dimension left
+    /// to the content simply grows by it instead. Nothing compensates for that on purpose: the sizes the views
+    /// declare were measured by looking at the window, and that is how they are adjusted.
+    /// </para>
+    /// <para>
     /// Call it after <see cref="LimitToScreen"/> and before the window is shown: the requested size is cut down
     /// to the same maximum, because a view that asks for more than the screen has would otherwise open with its
     /// bottom and its right edge past the edge of it. What the user does with the window afterwards is untouched.
+    /// </para>
     /// </remarks>
     public void SetInitialSize(double width, double height)
     {
@@ -206,6 +234,32 @@ public partial class ChildWindow : Window
         // and left in place it would stop the user maximizing it.
         MaxWidth = double.PositiveInfinity;
         MaxHeight = double.PositiveInfinity;
+    }
+
+    /// <summary>
+    /// Lets go of the content tree once the window is gone. The menu bar and the switches are bound to the
+    /// <see cref="MainViewModel"/> singleton, which outlives every window: its property changes, the
+    /// <c>CanExecuteChanged</c> of its commands and the item sources of the flyouts all hold on to what listens to
+    /// them. Taking the tree off the closed window detaches the controls, which is where Avalonia unsubscribes
+    /// them, so nothing the singleton holds keeps a closed window alive.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Not something Avalonia does by itself: measured headless, a closed window takes its tree off the
+    /// <b>visual</b> tree but leaves it in the <b>logical</b> one, under the window - and the logical detach is the
+    /// one a <c>Button</c> lets go of its command's <c>CanExecuteChanged</c> in. <c>AppMenuBarTests</c> pins it.
+    /// </para>
+    /// <para>
+    /// Safe because nothing reads the tree after the close: <see cref="Services.Presentation.WindowPresenter"/>
+    /// only forgets the window's key in its <c>Closed</c> handler, the dialog presentation is done with the window
+    /// once it closes, and <see cref="HostedContent"/> - a property, not the tree - is left as it was. A closed
+    /// window is never shown again; every page and dialog gets a new one.
+    /// </para>
+    /// </remarks>
+    protected override void OnClosed(EventArgs e)
+    {
+        base.OnClosed(e);
+        Content = null;
     }
 
     /// <summary>

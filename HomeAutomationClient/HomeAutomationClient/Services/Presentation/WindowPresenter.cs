@@ -18,6 +18,12 @@ namespace De.Hochstaetter.HomeAutomationClient.Services.Presentation;
 /// <see cref="DialogParameters.WindowKey"/> and the device key of a page prevent - the window that is there
 /// already comes to the front instead.
 /// </para>
+/// <para>
+/// A page window has the menu bar and the switches of <c>MainView</c> above and below the page, so that every
+/// view of the app can be worked from without going back to the main window. A dialog window has them only where
+/// the dialog asks (<see cref="DialogParameters.ShowsMenuBarAndSwitches"/>): the charts do, the forms and the
+/// message boxes do not.
+/// </para>
 /// </remarks>
 public sealed class WindowPresenter : IDialogPresenter, IPagePresenter
 {
@@ -112,6 +118,8 @@ public sealed class WindowPresenter : IDialogPresenter, IPagePresenter
             HostedContent = page,
             // A detail page scrolls and is worth every pixel, so it is the user's to size from the start.
             IsUserResizable = true,
+            // A page is a view of the app like the dashboard, so its window has the menu bar and the switches too.
+            ShowsMenuBarAndSwitches = true,
             WindowStartupLocation = WindowStartupLocation.CenterScreen,
         };
 
@@ -187,6 +195,7 @@ internal sealed class WindowDialogPresentation : IDialogPresentation
         this.key = key;
 
         window.Title = parameters.Title;
+        window.ShowsMenuBarAndSwitches = parameters.ShowsMenuBarAndSwitches;
         window.Classes.Add("Dialog");
         // Only a modal window has an owner to be centered on; CenterOwner without one places the window nowhere.
         window.WindowStartupLocation = parameters.IsModalWindow ? WindowStartupLocation.CenterOwner : WindowStartupLocation.CenterScreen;

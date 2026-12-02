@@ -16,7 +16,7 @@
     <!--
     Everything the gauges of all four detail views have in common. What is left per view is the Background, which
     says whether the device is running and is the only thing the DetailsGauge template does not know by itself.
-    ColorAllTicks belongs to the singleton MainViewModel, because its switch sits in the main view, and it arrives
+    ColorAllTicks belongs to the singleton MainViewModel, because its switch (DisplaySwitches) applies to all views, and it arrives
     here as an application resource that MainViewModel.PublishColorAllTicks writes - not as a binding up the tree.
     A detail page has MainView above it in the browser and on the phones, but not on the desktop, where it stands
     in a window of its own: a binding through the tree worked on the web and silently did nothing there. An

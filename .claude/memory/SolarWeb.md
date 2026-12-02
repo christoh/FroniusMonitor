@@ -12,7 +12,7 @@ paths:
   - HomeAutomationClient/HomeAutomationClient/Views/Dialogs/SolarWebChartView.axaml
   - HomeAutomationClient/HomeAutomationClient/Views/Dialogs/SolarWebChartView.axaml.cs
   - HomeAutomationClient/HomeAutomationClient/ViewModels/MainViewModel.cs
-  - HomeAutomationClient/HomeAutomationClient/Views/MainView.axaml
+  - HomeAutomationClient/HomeAutomationClient/Controls/AppMenuBar.axaml
   - HomeAutomationClient/HomeAutomationClient/Contracts/IUpdateService.cs
   - HomeAutomationClient/HomeAutomationClient/Services/UpdateService.cs
   - HomeAutomationClient/HomeAutomationClient/Contracts/IWebClientService.cs

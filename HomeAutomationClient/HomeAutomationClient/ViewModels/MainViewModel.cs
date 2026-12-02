@@ -135,8 +135,9 @@ public sealed partial class MainViewModel : ViewModelBase, IPowerDisplayOptions
     public const string ColorAllTicksResourceKey = "ColorAllGaugeTicks";
 
     /// <summary>
-    /// Colors all ticks of every gauge, not just those up to the current value. Lives here because the switch for
-    /// it sits in the main view and applies to all views; the other view models reach it through this singleton.
+    /// Colors all ticks of every gauge, not just those up to the current value. Lives here because its switch is in
+    /// <c>DisplaySwitches</c>, which is on every window that has the bars, and applies to all views; the other view
+    /// models reach it through this singleton.
     /// </summary>
     [ObservableProperty]
     public partial bool ColorAllTicks { get; set; } = true;
@@ -152,7 +153,9 @@ public sealed partial class MainViewModel : ViewModelBase, IPowerDisplayOptions
     /// this view model there - but on the desktop the page stands in a window of its own, where there is no
     /// <c>MainView</c> above it and such a binding finds nothing at all. That is why the switch appeared to work
     /// on the web and to do nothing on the desktop until 2026-09-19. Application resources do not care which
-    /// window asks, and a <c>DynamicResource</c> follows every later change of this one.
+    /// window asks, and a <c>DynamicResource</c> follows every later change of this one. The switch itself is in the
+    /// page window too since 2026-12-02 (<c>DisplaySwitches</c>), but it gets this view model from the container,
+    /// not from the tree, and a gauge of the page still has nothing above it to bind to.
     /// </remarks>
     private void PublishColorAllTicks()
     {
@@ -165,7 +168,7 @@ public sealed partial class MainViewModel : ViewModelBase, IPowerDisplayOptions
     /// <summary>
     /// "Solar Web" mode - see <see cref="IPowerDisplayOptions.IncludeInverterPower"/>, which is the contract the
     /// house block and the power flow page take this through rather than the whole main view model. Here because
-    /// its switch sits in the main view beside the other two and applies to every view that shows a consumption.
+    /// its switch is in <c>DisplaySwitches</c> beside the other two and applies to every view that shows a consumption.
     /// </summary>
     [ObservableProperty]
     public partial bool IncludeInverterPower { get; set; }
@@ -472,7 +475,7 @@ public sealed partial class MainViewModel : ViewModelBase, IPowerDisplayOptions
     [RelayCommand(AllowConcurrentExecutions = true, CanExecute = nameof(CanOpenDialog))]
     private Task ShowEnergyChart() => TaskExceptionHandler(async () =>
     {
-        await new EnergyChartViewModel(new DialogParameters { Title = Loc.ElectricityPrice, IsResizeable = true }).ShowDialogAsync().ConfigureAwait(true);
+        await new EnergyChartViewModel(new DialogParameters { Title = Loc.ElectricityPrice, IsResizeable = true, ShowsMenuBarAndSwitches = true }).ShowDialogAsync().ConfigureAwait(true);
     });
 
     /// <summary>
@@ -483,7 +486,7 @@ public sealed partial class MainViewModel : ViewModelBase, IPowerDisplayOptions
     [RelayCommand(AllowConcurrentExecutions = true, CanExecute = nameof(CanOpenDialog))]
     private Task ShowSolarWebChart() => TaskExceptionHandler(async () =>
     {
-        await new SolarWebChartViewModel(new DialogParameters { Title = Loc.SolarWeb, IsResizeable = true }).ShowDialogAsync().ConfigureAwait(true);
+        await new SolarWebChartViewModel(new DialogParameters { Title = Loc.SolarWeb, IsResizeable = true, ShowsMenuBarAndSwitches = true }).ShowDialogAsync().ConfigureAwait(true);
     });
 
     /// <summary>

@@ -81,7 +81,9 @@ monitor that is gone.
 Since 2026-09-15 the desktop shows every detail page and every dialog in a window of its own, while the dashboard
 and the login stay in `MainView`. The same branch of `App.OnFrameworkInitializationCompleted` decides it, by
 registering `WindowPresenter` where every other head gets `MainViewPresenter`; nothing in the head projects knows
-about it. See [[DialogSystem.Lifecycle]] for what that presenter does.
+about it. See [[DialogSystem.Lifecycle]] for what that presenter does. Since 2026-12-02 a page window and a chart
+window have the menu bar and the display switches of `MainView` as well (`AppMenuBar`, `DisplaySwitches`), so the
+app can be worked from any of its windows; the settings dialogs and message boxes do not.
 
 Two consequences for this document:
 

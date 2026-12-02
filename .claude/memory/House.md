@@ -6,6 +6,7 @@ paths:
   - HomeAutomationClient/HomeAutomationClient/Models/HousePower.cs
   - HomeAutomationClient/HomeAutomationClient/Views/DashboardView.axaml
   - HomeAutomationClient/HomeAutomationClient/Contracts/IPowerDisplayOptions.cs
+  - HomeAutomationClient/HomeAutomationClient/Controls/DisplaySwitches.axaml
   - HomeAutomationClient/HomeAutomationClient/Misc/CollectionFollowing.cs
   - HomeAutomationServerTests/UnitTests/HouseViewModelTests.cs
   - HomeAutomationServerTests/UnitTests/Fakes/FakeUpdateService.cs
@@ -72,8 +73,9 @@ that page draws wires from a running sum and would otherwise show the site's los
 inverter that is switched off. See [[PowerFlowPage.Lifecycle]]. The dashboard has no such sum - its inverter
 controls show what the device reports, as they always have.
 
-The switch is `MainViewModel.IncludeInverterPower`, the third `ToggleButton` at the bottom of `MainView`, beside
-the gauge colouring and the dark mode. The block does not take the whole main view model for it: `MainViewModel`
+The switch is `MainViewModel.IncludeInverterPower`, the third `ToggleButton` of `Controls/DisplaySwitches.axaml`,
+beside the gauge colouring and the dark mode - at the bottom of `MainView` and, on the desktop, of every page window
+and chart window (since 2026-12-02, see [[DialogSystem.Lifecycle]]); all of them write the one singleton. The block does not take the whole main view model for it: `MainViewModel`
 implements **`Contracts/IPowerDisplayOptions`**, a contract of that one property, registered in `App.axaml.cs`
 as the same singleton and faked in the tests by `FakePowerDisplayOptions`. It is an `INotifyPropertyChanged`, and
 `HouseViewModel` works the figures out again when it fires - a switch is not a device and says nothing through

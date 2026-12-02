@@ -6,7 +6,7 @@ paths:
   - HomeAutomationClient/HomeAutomationClient/Views/Dialogs/UserManagementView.axaml
   - HomeAutomationClient/HomeAutomationClient/Views/Dialogs/UserEditorView.axaml
   - HomeAutomationClient/HomeAutomationClient/Models/SettingsMenuEntry.cs
-  - HomeAutomationClient/HomeAutomationClient/Views/MainView.axaml
+  - HomeAutomationClient/HomeAutomationClient/Controls/AppMenuBar.axaml
   - HomeAutomationClient/HomeAutomationClient/Contracts/IUpdateService.cs
   - HomeAutomationClient/HomeAutomationClient/Services/UpdateService.cs
   - HomeAutomationServer/Controllers/IdentityController.cs
@@ -34,7 +34,8 @@ settings dialog, is the other instance of the same class; until 2026-11-28 each 
 
 ## Change password and Log out live behind the user's own name, not in Settings
 
-`MainView.axaml` turns the "who is logged in" text at the right of the menu bar into a `Button` (same
+`Controls/AppMenuBar.axaml` (in `MainView.axaml` until 2026-12-02, when the menu bar became a control of its own
+that page windows show too) turns the "who is logged in" text at the right of the menu bar into a `Button` (same
 `MenuButtonStyle` as Dashboard/Details/Settings) whose `Flyout` offers `Loc.ChangePassword` and `Loc.LogOut`,
 bound to `MainViewModel.ChangePasswordCommand` and `LogoutCommand`. Neither is in `SettingsItems` any more (the
 `ChangePasswordEntry` marker class is gone, `SettingsItems` is only devices plus the `SettingsMenuEntry`s) - the
@@ -90,7 +91,7 @@ Do not reintroduce a role check around the entry in `SettingsItems` to "clean up
 wants the entry hidden from non-administrators again, that is a deliberate UX change to ask for, not a bug fix -
 and the server-side `[ApiAuthorize]` must stay regardless.
 
-**Guests are the one exception, and it is a different thing.** Since 2026-09-14 `MainView.axaml` binds the whole
+**Guests are the one exception, and it is a different thing.** Since 2026-09-14 the menu bar (`AppMenuBar.axaml` now) binds the whole
 Settings button to `MainViewModel.ShowSettingsMenu`, which is `User.Roles.SeesAllDevices()` - false for a login that
 holds `Roles.Guest` and nothing more. That was asked for ("guests cannot change settings"), it hides the menu
 for a guest rather than an entry for a non-administrator, and the server enforces it regardless: no guest holds
