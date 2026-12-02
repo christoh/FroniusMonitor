@@ -83,12 +83,14 @@ public sealed class FixedSizeTestDialogView : ContentControl, IDialogControl
     public const double DeclaredWidth = 640;
     public const double DeclaredHeight = 400;
     public const double DeclaredMinimumWidth = 300;
+    public const double DeclaredMinimumHeight = 320;
 
     public FixedSizeTestDialogView()
     {
         Width = DeclaredWidth;
         Height = DeclaredHeight;
         MinWidth = DeclaredMinimumWidth;
+        MinHeight = DeclaredMinimumHeight;
     }
 }
 

@@ -63,6 +63,25 @@ public static class ViewExtensions
         }
     }
 
+    extension(Window window)
+    {
+        /// <summary>
+        /// Brings the window to the user, which is what asking for something that is already open has to do, and what
+        /// a logout from a page window does for the main window, where the login now is. A minimized window is restored
+        /// first: <see cref="Window.Activate"/> alone would make a window the user cannot see the active one, so the
+        /// click would look as if it had done nothing at all.
+        /// </summary>
+        public void Reactivate()
+        {
+            if (window.WindowState == WindowState.Minimized)
+            {
+                window.WindowState = WindowState.Normal;
+            }
+
+            window.Activate();
+        }
+    }
+
     extension(Control view)
     {
         /// <summary>

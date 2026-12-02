@@ -1,3 +1,5 @@
+using De.Hochstaetter.HomeAutomationClient.Extensions;
+
 namespace De.Hochstaetter.HomeAutomationClient.Services.Presentation;
 
 /// <summary>
@@ -140,14 +142,29 @@ public sealed class WindowPresenter : IDialogPresenter, IPagePresenter
         window.Show();
     }
 
+    /// <summary>
+    /// Closes every page window, for a logout. Where there was one, the main window is brought to the front: the
+    /// logout may have been started from the menu bar of a page window, which is gone now, and the login it leads
+    /// to is in the main window - behind whatever else is open, or minimized, if nothing brought it up.
+    /// </summary>
     void IPagePresenter.CloseAll()
     {
+        if (pages.Count == 0)
+        {
+            return;
+        }
+
         foreach (var window in pages.Values.ToList())
         {
             window.Close();
         }
 
         pages.Clear();
+
+        if (Application.Current?.ApplicationLifetime is IClassicDesktopStyleApplicationLifetime { MainWindow: { } mainWindow })
+        {
+            mainWindow.Reactivate();
+        }
     }
 
     internal void Forget(object key) => dialogs.Remove(key);

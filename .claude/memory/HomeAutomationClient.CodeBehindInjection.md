@@ -41,7 +41,11 @@ is handed its view model and inherits the start from `DialogView` (see [[DialogS
 `AppMenuBar` and `DisplaySwitches` are the two. They show `MainViewModel` in `MainView` and in every desktop window
 that has the bars, and `MainViewModel.Initialize` is the login - `UseViewModel` would log in once more for each
 window. `MainView` keeps starting it. They set the data context themselves rather than inheriting it because in a
-`ChildWindow` the inherited one is the window; without a container it is set to null, not left to inherit.
+`ChildWindow` the inherited one is the window; without a container it is set to null, not left to inherit. The call
+is made once, in the protected constructor of their common base `Controls/MainViewModelControl` (abstract, the root
+element of both XAML files, like `DeviceControlBase` for the device controls), so the two code behinds hold nothing
+but `InitializeComponent`. Each keeps its own public parameterless constructor, which is all the previewer needs:
+it builds the derived control, never the base.
 
 The same file has `FollowApplicationTheme(handler)`, for a view that has to react to the application switching
 between light and dark itself: it subscribes `Application.Current.ActualThemeVariantChanged` on `Loaded` and

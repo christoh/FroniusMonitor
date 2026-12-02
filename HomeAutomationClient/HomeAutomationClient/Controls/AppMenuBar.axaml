@@ -1,17 +1,19 @@
-<UserControl xmlns="https://github.com/avaloniaui"
-             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
-             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
-             xmlns:vm="clr-namespace:De.Hochstaetter.HomeAutomationClient.ViewModels"
-             xmlns:p="clr-namespace:De.Hochstaetter.Fronius.Localization;assembly=Fronius"
-             xmlns:contracts="clr-namespace:De.Hochstaetter.HomeAutomationClient.Contracts"
-             xmlns:i="clr-namespace:De.Hochstaetter.HomeAutomationClient.Assets.Images"
-             mc:Ignorable="d" d:DesignWidth="1000" d:DesignHeight="40"
-             x:Class="De.Hochstaetter.HomeAutomationClient.Controls.AppMenuBar"
-             x:DataType="vm:MainViewModel">
+<c:MainViewModelControl xmlns="https://github.com/avaloniaui"
+                        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+                        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+                        xmlns:c="clr-namespace:De.Hochstaetter.HomeAutomationClient.Controls"
+                        xmlns:vm="clr-namespace:De.Hochstaetter.HomeAutomationClient.ViewModels"
+                        xmlns:p="clr-namespace:De.Hochstaetter.Fronius.Localization;assembly=Fronius"
+                        xmlns:contracts="clr-namespace:De.Hochstaetter.HomeAutomationClient.Contracts"
+                        xmlns:i="clr-namespace:De.Hochstaetter.HomeAutomationClient.Assets.Images"
+                        mc:Ignorable="d" d:DesignWidth="1000" d:DesignHeight="40"
+                        x:Class="De.Hochstaetter.HomeAutomationClient.Controls.AppMenuBar"
+                        x:DataType="vm:MainViewModel">
     <!-- The menu bar of the app: at the top of MainView, and on the desktop at the top of every window a detail page
          or a view of data opens in (ChildWindow.ShowsMenuBarAndSwitches). One control, so that it exists once. Its
-         data context is the MainViewModel singleton, set in the code behind - see ShareViewModel.
+         data context is the MainViewModel singleton, set by its base class,
+         MainViewModelControl - see ShareViewModel.
          FallbackValue=False: without a MainViewModel (the designer, a test without one) there is no menu to show, and a
          binding with no source would otherwise leave IsVisible at its default, true. -->
     <Grid Background="{DynamicResource MenuBackground}" IsVisible="{Binding IsReady, FallbackValue=False}">
@@ -105,4 +107,4 @@
             </Button.Flyout>
         </Button>
     </Grid>
-</UserControl>
+</c:MainViewModelControl>

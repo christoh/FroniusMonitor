@@ -58,7 +58,11 @@ public sealed partial class FakeUpdateService : BindableBase, IUpdateService
     [ObservableProperty]
     public partial double SitePvPeakPower { get; set; }
 
-    public IEnumerable<IKeyedDevice> DetailDevices => [];
+    /// <summary>
+    /// Empty unless a test puts devices in, for the Details menu to list. Not announced: set it before whatever binds
+    /// to it is built.
+    /// </summary>
+    public IEnumerable<IKeyedDevice> DetailDevices { get; set; } = [];
 
     public IEnumerable<IKeyedDevice> DevicesWithSettings => [];
 

@@ -1,5 +1,7 @@
+using System.Reflection;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Controls.Primitives;
 using Avalonia.LogicalTree;
 using Avalonia.VisualTree;
@@ -36,6 +38,8 @@ public sealed class AppMenuBarTests
             .AddSingleton<IDialogPresenter>(presenter)
             .AddSingleton<IPagePresenter>(presenter)
             .AddSingleton(mainViewModel)
+            // The chart dialogs resolve it when they are built.
+            .AddSingleton<IUpdateService>(mainViewModel.UpdateService)
             .AddTransient<TestPage>());
 
         // Logged in, as it is whenever a page or a dialog can be opened from the menu at all; the bars hide
@@ -215,5 +219,246 @@ public sealed class AppMenuBarTests
         Assert.Single(mainView.GetLogicalDescendants().OfType<AppMenuBar>());
         Assert.Single(mainView.GetLogicalDescendants().OfType<DisplaySwitches>());
         return Task.CompletedTask;
+    });
+
+    /// <summary>
+    /// A resizable window with the bars may get no smaller than the body's minimum plus the two bars. With the body's
+    /// minimum alone it could, and the body was then arranged taller than its row, at a negative y, over the menu bar.
+    /// </summary>
+    [Fact]
+    public Task A_resizable_window_with_the_bars_adds_their_height_to_the_body_minimum() => HeadlessAvalonia.RunAsync(async () =>
+    {
+        await StartAsync();
+
+        // A body with a minimum height and a lifted explicit size, as the two chart dialogs have.
+        var dialog = new FixedSizeTestDialog(new DialogParameters { Title = "Chart", IsResizeable = true, ShowsMenuBarAndSwitches = true });
+        var shown = dialog.ShowDialogAsync();
+        await HeadlessAvalonia.SettleAsync();
+
+        var window = WindowOf("Chart");
+        var body = Assert.IsType<FixedSizeTestDialogView>(window.HostedContent);
+        var menuBar = Assert.IsType<AppMenuBar>(BarOf<AppMenuBar>(window));
+        var switches = Assert.IsType<DisplaySwitches>(BarOf<DisplaySwitches>(window));
+        Assert.True(menuBar.Bounds.Height > 0);
+        Assert.True(switches.Bounds.Height > 0);
+        var bars = menuBar.Bounds.Height + switches.Bounds.Height;
+
+        Assert.Equal(FixedSizeTestDialogView.DeclaredMinimumHeight + bars, window.MinHeight, 3);
+        Assert.Equal(FixedSizeTestDialogView.DeclaredMinimumWidth, window.MinWidth);
+
+        // At its minimum the body is just as tall as it may be, and below the menu bar, not over it.
+        window.Height = window.MinHeight;
+        await HeadlessAvalonia.SettleAsync();
+        Assert.Equal(FixedSizeTestDialogView.DeclaredMinimumHeight, body.Bounds.Height, 3);
+        Assert.True(body.TranslatePoint(new Point(0, 0), window)!.Value.Y >= menuBar.TranslatePoint(new Point(0, menuBar.Bounds.Height), window)!.Value.Y - 0.5,
+            "the body should start below the menu bar");
+
+        // Not resizable, the window has no minimum, as before; resizable again, the bars count again.
+        dialog.Parameters.IsResizeable = false;
+        await HeadlessAvalonia.SettleAsync();
+        Assert.Equal(0, window.MinHeight);
+
+        dialog.Parameters.IsResizeable = true;
+        await HeadlessAvalonia.SettleAsync();
+        Assert.Equal(FixedSizeTestDialogView.DeclaredMinimumHeight + bars, window.MinHeight, 3);
+
+        await dialog.AbortAsync();
+        await shown;
+    });
+
+    /// <summary>The same dialog without the bars has the body's minimum as the window's, as it always had.</summary>
+    [Fact]
+    public Task A_resizable_window_without_the_bars_takes_the_body_minimum_as_it_is() => HeadlessAvalonia.RunAsync(async () =>
+    {
+        await StartAsync();
+
+        var dialog = new FixedSizeTestDialog(new DialogParameters { Title = "Plain", IsResizeable = true });
+        var shown = dialog.ShowDialogAsync();
+        await HeadlessAvalonia.SettleAsync();
+
+        Assert.Equal(FixedSizeTestDialogView.DeclaredMinimumHeight, WindowOf("Plain").MinHeight);
+
+        await dialog.AbortAsync();
+        await shown;
+    });
+
+    /// <summary>
+    /// The switches wrap where the window is too narrow for one row - the German labels are long, and a page window
+    /// can be narrow - and are one row with 24 between them where it is wide enough, as they always were.
+    /// </summary>
+    [Fact]
+    public Task The_switches_wrap_in_a_narrow_window_and_stay_one_row_in_a_wide_one() => HeadlessAvalonia.RunAsync(async () =>
+    {
+        await StartAsync();
+
+        var narrow = await SwitchesInWindowAsync(NarrowWidth);
+        var narrowToggles = TogglesOf(narrow);
+        Assert.Equal(3, narrowToggles.Count);
+
+        foreach (var toggle in narrowToggles)
+        {
+            var bounds = BoundsIn(toggle, narrow);
+            Assert.True(bounds.X >= 0 && bounds.Right <= narrow.Bounds.Width + 0.5, $"{toggle.Content} at {bounds} is cut off in {narrow.Bounds.Width}");
+            Assert.True(bounds.Y >= 0 && bounds.Bottom <= narrow.Bounds.Height + 0.5, $"{toggle.Content} at {bounds} is cut off in {narrow.Bounds.Height}");
+        }
+
+        // Not vacuous: at this width they really do not fit into one row.
+        Assert.True(narrowToggles.Select(toggle => BoundsIn(toggle, narrow).Y).Distinct().Count() > 1, "the switches should have wrapped");
+
+        var wide = await SwitchesInWindowAsync(1600);
+        var wideBounds = TogglesOf(wide).Select(toggle => BoundsIn(toggle, wide)).ToList();
+        Assert.Single(wideBounds.Select(bounds => bounds.Y).Distinct());
+        Assert.Equal(16, wideBounds[0].X, 3);
+        Assert.Equal(24, wideBounds[1].X - wideBounds[0].Right, 3);
+        Assert.Equal(24, wideBounds[2].X - wideBounds[1].Right, 3);
+
+        static IReadOnlyList<ToggleButton> TogglesOf(DisplaySwitches switches) => switches.GetVisualDescendants().OfType<ToggleButton>().ToList();
+
+        static Rect BoundsIn(Visual visual, Visual ancestor) => new(visual.TranslatePoint(new Point(0, 0), ancestor)!.Value, visual.Bounds.Size);
+    });
+
+    /// <summary>Narrower than the three switches in one row, in English as in German.</summary>
+    private const double NarrowWidth = 300;
+
+    private static async Task<DisplaySwitches> SwitchesInWindowAsync(double width)
+    {
+        var switches = new DisplaySwitches();
+        var window = new Window { Title = $"Switches {width}", Width = width, SizeToContent = SizeToContent.Height, Content = switches };
+        window.Show();
+        await HeadlessAvalonia.SettleAsync();
+        return switches;
+    }
+
+    /// <summary>
+    /// The entries of the Settings menu in a page window run the main view model's <c>SettingsCommand</c>. The
+    /// command is found through <c>ElementName=DetailsButton</c> from inside the flyout, so this pins that the name
+    /// resolves in the menu bar's own name scope wherever the bar is.
+    /// </summary>
+    [Fact]
+    public Task The_settings_menu_of_a_page_window_runs_the_main_view_models_command() => HeadlessAvalonia.RunAsync(async () =>
+    {
+        var (presenter, mainViewModel) = await StartAsync();
+        mainViewModel.User = new UserInfo { UserName = "admin", Roles = Roles.Administrator };
+
+        ShowPage(presenter, "Page");
+        await HeadlessAvalonia.SettleAsync();
+
+        var items = await OpenMenuAsync(WindowOf("Page"), Resources.Settings);
+
+        // The server and the user management; the fake update service has no devices with settings.
+        Assert.Equal(mainViewModel.SettingsItems.Count, items.Count);
+        Assert.Equal(2, items.Count);
+        Assert.All(items, item => Assert.Same(mainViewModel.SettingsCommand, item.Command));
+        Assert.Equal(mainViewModel.SettingsItems, items.Select(item => item.CommandParameter));
+    });
+
+    /// <summary>The same for the Details menu and <c>ShowDetailsCommand</c>.</summary>
+    [Fact]
+    public Task The_details_menu_of_a_page_window_runs_the_main_view_models_command() => HeadlessAvalonia.RunAsync(async () =>
+    {
+        var (presenter, mainViewModel) = await StartAsync();
+        var device = new TestDevice("device-x");
+        ((FakeUpdateService)mainViewModel.UpdateService).DetailDevices = [device];
+
+        ShowPage(presenter, "Page");
+        await HeadlessAvalonia.SettleAsync();
+
+        var item = Assert.Single(await OpenMenuAsync(WindowOf("Page"), Resources.Details));
+        Assert.Same(mainViewModel.ShowDetailsCommand, item.Command);
+        Assert.Same(device, item.CommandParameter);
+    });
+
+    private sealed record TestDevice(string Key) : IKeyedDevice
+    {
+        public object Device => Key;
+    }
+
+    /// <summary>Opens the flyout of the menu bar button with that caption and returns the entries it generated.</summary>
+    private static async Task<IReadOnlyList<MenuItem>> OpenMenuAsync(Window window, string caption)
+    {
+        var menuBar = Assert.IsType<AppMenuBar>(BarOf<AppMenuBar>(window));
+        var button = menuBar.GetVisualDescendants().OfType<Button>().Single(button => Equals(button.Content, caption));
+        var flyout = Assert.IsType<MenuFlyout>(button.Flyout);
+        flyout.ShowAt(button);
+        await HeadlessAvalonia.SettleAsync();
+
+        // The popup is not public, and its content lives in a top level of its own that no window lists.
+        var popup = Assert.IsType<Popup>(typeof(PopupFlyoutBase).GetProperty("Popup", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)?.GetValue(flyout));
+        var presenter = Assert.IsType<MenuFlyoutPresenter>(popup.Child);
+        var items = presenter.GetRealizedContainers().OfType<MenuItem>().ToList();
+
+        flyout.Hide();
+        await HeadlessAvalonia.SettleAsync();
+        return items;
+    }
+
+    /// <summary>
+    /// The two chart dialogs are opened with the bars, the way <c>MainViewModel</c> opens them and not merely the way
+    /// a test asks for them. Neither has a server to load from here, which each reports in a message box of its own;
+    /// the chart's window is up all the same.
+    /// </summary>
+    [Theory]
+    [InlineData(nameof(MainViewModel.ShowEnergyChartCommand))]
+    [InlineData(nameof(MainViewModel.ShowSolarWebChartCommand))]
+    public Task The_chart_dialogs_open_with_the_bars(string commandName) => HeadlessAvalonia.RunAsync(async () =>
+    {
+        var (presenter, mainViewModel) = await StartAsync();
+
+        var (command, title) = commandName == nameof(MainViewModel.ShowEnergyChartCommand)
+            ? (mainViewModel.ShowEnergyChartCommand, Resources.ElectricityPrice)
+            : (mainViewModel.ShowSolarWebChartCommand, Resources.SolarWeb);
+
+        var shown = command.ExecuteAsync(null);
+        await HeadlessAvalonia.SettleAsync();
+
+        var window = WindowOf(title);
+        Assert.True(window.ShowsMenuBarAndSwitches);
+        Assert.True(IsShown(Assert.IsType<AppMenuBar>(BarOf<AppMenuBar>(window))));
+        Assert.True(IsShown(Assert.IsType<DisplaySwitches>(BarOf<DisplaySwitches>(window))));
+
+        foreach (var messageBox in HeadlessAvalonia.Windows.OfType<ChildWindow>().Where(child => child != window).ToList())
+        {
+            messageBox.Close();
+        }
+
+        ((IDialogPresenter)presenter).CloseAll();
+        await HeadlessAvalonia.SettleAsync();
+        await shown;
+        Assert.DoesNotContain(window, HeadlessAvalonia.Windows);
+    });
+
+    /// <summary>
+    /// A logout closes the page windows and brings the main window to the front, restored if it was minimized: the
+    /// logout may have been started from a page window that is gone now, and the login is in the main window.
+    /// Through <see cref="IPagePresenter.CloseAll"/>, which is what <c>MainViewModel.Logout</c> calls.
+    /// </summary>
+    [Fact]
+    public Task Closing_the_pages_for_a_logout_brings_the_main_window_back() => HeadlessAvalonia.RunAsync(async () =>
+    {
+        var (presenter, _) = await StartAsync();
+        var mainWindow = HeadlessAvalonia.Windows.Single(window => window.Title == "main");
+        var desktop = (IClassicDesktopStyleApplicationLifetime)Application.Current!.ApplicationLifetime!;
+        desktop.MainWindow = mainWindow;
+
+        try
+        {
+            ShowPage(presenter, "Page");
+            await HeadlessAvalonia.SettleAsync();
+            var page = WindowOf("Page");
+            mainWindow.WindowState = WindowState.Minimized;
+            await HeadlessAvalonia.SettleAsync();
+
+            ((IPagePresenter)presenter).CloseAll();
+            await HeadlessAvalonia.SettleAsync();
+
+            Assert.DoesNotContain(page, HeadlessAvalonia.Windows);
+            // Restored is what can be seen headless. Activated cannot: the headless platform reports every window that
+            // was ever activated as active, a page activated over the main window included.
+            Assert.NotEqual(WindowState.Minimized, mainWindow.WindowState);
+        }
+        finally
+        {
+            desktop.MainWindow = null;
+        }
     });
 }

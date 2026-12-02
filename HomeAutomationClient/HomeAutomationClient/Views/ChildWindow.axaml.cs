@@ -23,6 +23,10 @@ public partial class ChildWindow : Window
     public static readonly StyledProperty<bool> ShowsMenuBarAndSwitchesProperty = AvaloniaProperty.Register<ChildWindow, bool>(nameof(ShowsMenuBarAndSwitches));
 
     private double contentMaximumWidth = double.PositiveInfinity;
+
+    /// <summary>The minimum height the body declares, while the window is resizable; see <see cref="UpdateMinimumHeight"/>.</summary>
+    private double contentMinimumHeight;
+
     private double contentMaximumHeight = double.PositiveInfinity;
 
     /// <summary>The explicit size the body declares, while it is lifted off the body - see <see cref="ApplyContentLimits"/>.</summary>
@@ -58,7 +62,8 @@ public partial class ChildWindow : Window
     /// </summary>
     /// <remarks>
     /// Set before the window is shown. The two controls are built the first time this is true and the window is
-    /// laid out, so a window that never asks never builds them.
+    /// laid out, so a window that never asks never builds them. While the window is resizable, the height they take
+    /// is added to its minimum height - see <see cref="UpdateMinimumHeight"/>.
     /// </remarks>
     public bool ShowsMenuBarAndSwitches
     {
@@ -70,6 +75,11 @@ public partial class ChildWindow : Window
     {
         InitializeComponent();
         DataContext = this;
+
+        // The bars are built lazily, and the switches wrap into a second row in a narrow window, so their height is
+        // only known once they are laid out, and can change with the width. Their size is what the minimum follows.
+        MenuBarPanel.SizeChanged += (_, _) => UpdateMinimumHeight();
+        SwitchesPanel.SizeChanged += (_, _) => UpdateMinimumHeight();
     }
 
     /// <summary>
@@ -83,8 +93,10 @@ public partial class ChildWindow : Window
     /// maximum width and height the body declares, and an explicit width and height as well - a dialog states
     /// those for the size it wants to have, not for the size the user may drag it to, and a body with an explicit
     /// size would keep it while the window around it grew. The explicit size becomes the size the window opens at
-    /// where <see cref="SetInitialSize"/> asked for nothing, and the body's minimum becomes the window's. Turning
-    /// it off puts everything back, so the window shrinks to its content again.
+    /// where <see cref="SetInitialSize"/> asked for nothing, and the body's minimum width becomes the window's; its
+    /// minimum height does too, plus the height of the menu bar and the switches where the window shows them
+    /// (<see cref="UpdateMinimumHeight"/>). Turning it off puts everything back, so the window shrinks to its content
+    /// again.
     /// </remarks>
     public bool IsUserResizable
     {
@@ -116,8 +128,8 @@ public partial class ChildWindow : Window
     /// what the two chart dialogs did on the desktop (2026-09-20), because they state their size the way the
     /// dialog frame in <c>MainView</c> wants it, as a <c>Width</c> and a <c>Height</c>. Lifted, the body fills
     /// the window, and the size it declared is what the window opens at (<see cref="ApplyInitialSize"/>). The
-    /// body's minimum becomes the window's while it lasts, so the user cannot drag the window smaller than what
-    /// the body can lay out.
+    /// body's minimum width becomes the window's while it lasts, and its minimum height plus the bars' height the
+    /// window's minimum height, so the user cannot drag the window smaller than what the body can lay out.
     /// </remarks>
     private void ApplyContentLimits(Layoutable? content, bool isResizable)
     {
@@ -132,14 +144,42 @@ public partial class ChildWindow : Window
             (content.MaxWidth, content.MaxHeight) = (double.PositiveInfinity, double.PositiveInfinity);
             (contentWidth, contentHeight) = (content.Width, content.Height);
             (content.Width, content.Height) = (double.NaN, double.NaN);
-            (MinWidth, MinHeight) = (content.MinWidth, content.MinHeight);
+            (MinWidth, contentMinimumHeight) = (content.MinWidth, content.MinHeight);
+            UpdateMinimumHeight();
             return;
         }
 
         (content.MaxWidth, content.MaxHeight) = (contentMaximumWidth, contentMaximumHeight);
         (content.Width, content.Height) = (contentWidth, contentHeight);
         (contentWidth, contentHeight) = (double.NaN, double.NaN);
-        (MinWidth, MinHeight) = (0, 0);
+        (MinWidth, contentMinimumHeight) = (0, 0);
+        UpdateMinimumHeight();
+    }
+
+    /// <summary>
+    /// The minimum height of a resizable window: the body's minimum plus whatever the menu bar and the switches take.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// The body's minimum alone is not enough where the bars are shown. A window that may get that small leaves the
+    /// body less than its minimum, and Avalonia then arranges the body taller than its row and centred on it - the
+    /// chart dialogs' bodies, with a minimum of 320, ended up at a negative y over the menu bar, which could no longer
+    /// be clicked.
+    /// </para>
+    /// <para>
+    /// Read from what the bars take on screen rather than from a number: they are built only once they are first laid
+    /// out, and the switches wrap into a second row in a narrow window. So it runs when either bar changes size, when
+    /// <see cref="ShowsMenuBarAndSwitches"/> changes, and when resizing is switched on or off. Code behind, not a view
+    /// model, because it is layout and nothing else. A window that is not resizable has no minimum, as before: its size
+    /// is its content's.
+    /// </para>
+    /// </remarks>
+    private void UpdateMinimumHeight()
+    {
+        MinHeight = IsUserResizable ? contentMinimumHeight + HeightOf(MenuBarPanel) + HeightOf(SwitchesPanel) : 0;
+
+        // A hidden panel is not arranged again, so its bounds are those of the last time it was shown.
+        static double HeightOf(Control bar) => bar.IsVisible ? bar.Bounds.Height : 0;
     }
 
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
@@ -150,6 +190,10 @@ public partial class ChildWindow : Window
         {
             ApplyContentLimits(change.NewValue as Layoutable, true);
             ApplyInitialSize();
+        }
+        else if (change.Property == ShowsMenuBarAndSwitchesProperty)
+        {
+            UpdateMinimumHeight();
         }
     }
 
@@ -260,21 +304,6 @@ public partial class ChildWindow : Window
     {
         base.OnClosed(e);
         Content = null;
-    }
-
-    /// <summary>
-    /// Brings this window to the user, which is what asking for something that is already open has to do. A
-    /// minimized window is restored first: <see cref="Window.Activate"/> alone would make a window the user cannot
-    /// see the active one, so the click would look as if it had done nothing at all.
-    /// </summary>
-    public void Reactivate()
-    {
-        if (WindowState == WindowState.Minimized)
-        {
-            WindowState = WindowState.Normal;
-        }
-
-        Activate();
     }
 
     /// <summary>

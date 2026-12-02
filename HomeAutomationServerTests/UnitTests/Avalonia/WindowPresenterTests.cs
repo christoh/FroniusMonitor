@@ -359,6 +359,8 @@ public sealed class WindowPresenterTests
         Assert.Equal(FixedSizeTestDialogView.DeclaredWidth, window.Width);
         Assert.Equal(FixedSizeTestDialogView.DeclaredHeight, window.Height);
         Assert.Equal(FixedSizeTestDialogView.DeclaredMinimumWidth, window.MinWidth);
+        // No menu bar and no switches in this window, so the body's minimum height is the window's as it is.
+        Assert.Equal(FixedSizeTestDialogView.DeclaredMinimumHeight, window.MinHeight);
         Assert.Equal(SizeToContent.Manual, window.SizeToContent);
 
         // The body follows the window now, which is the whole point.
@@ -371,6 +373,7 @@ public sealed class WindowPresenterTests
         Assert.Equal(FixedSizeTestDialogView.DeclaredWidth, body.Width);
         Assert.Equal(FixedSizeTestDialogView.DeclaredHeight, body.Height);
         Assert.Equal(0, window.MinWidth);
+        Assert.Equal(0, window.MinHeight);
         Assert.Equal(SizeToContent.WidthAndHeight, window.SizeToContent);
 
         await dialog.AbortAsync();

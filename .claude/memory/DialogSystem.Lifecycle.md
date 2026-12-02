@@ -15,6 +15,7 @@ paths:
   - HomeAutomationClient/HomeAutomationClient/Controls/AppMenuBar.axaml.cs
   - HomeAutomationClient/HomeAutomationClient/Controls/DisplaySwitches.axaml
   - HomeAutomationClient/HomeAutomationClient/Controls/DisplaySwitches.axaml.cs
+  - HomeAutomationClient/HomeAutomationClient/Controls/MainViewModelControl.cs
   - HomeAutomationClient/HomeAutomationClient/Views/ChildWindow.axaml
   - HomeAutomationClient/HomeAutomationClient/Views/ChildWindow.axaml.cs
   - HomeAutomationClient/HomeAutomationClient/Contracts/IDialogPresenter.cs
@@ -81,7 +82,7 @@ What the desktop does with each dialog:
 - **`WindowKey` is the identity, not the device.** `MainViewModel.Settings` passes `device.Key`, so each inverter
   gets a window of its own and asking for the same one again brings its window to the front - `Create` returns
   null and `ShowDialogAsync` returns its default result at once, without building a body. Bringing it to the front
-  is `ChildWindow.Reactivate`, which restores a minimized window first: activating one the user cannot see would
+  is the `Window.Reactivate` extension (`Extensions/ViewExtensions.cs`), which restores a minimized window first: activating one the user cannot see would
   look exactly like a click that did nothing.
 - **The window follows the live parameters** for the one thing it can: `IsResizeable`, which the event log tab of
   the settings dialog turns on and off while the dialog is up. Turning it on also lifts the `MaxWidth` the body
@@ -90,7 +91,10 @@ What the desktop does with each dialog:
   model do it, because a window closed from under a dialog would leave whoever awaits `ShowDialogAsync` waiting
   for ever. A dialog with `ShowCloseBox = false` cannot be closed by its chrome either.
 - **A logout closes all of it** (`CloseAll` on both contracts, from `MainViewModel.Logout`), through the view
-  models, so every awaiting caller is released.
+  models, so every awaiting caller is released. Where page windows were open, `WindowPresenter`'s page `CloseAll`
+  then brings the main window to the front with `Reactivate` (since 2026-12-02): the logout may have been started
+  from a page window's menu bar, that window is gone, and the login is in the main window - which nothing else
+  would have brought up from behind other windows or out of the task bar.
 - **The menu bar asks where pages go.** `IPagePresenter.ShowsPagesInMainView` is what hides the Dashboard entry on
   the desktop (`MainViewModel.ShowDashboardMenu`): that entry is there to bring the dashboard back once a page has
   taken its place, and where every page opens in a window the dashboard is never covered.
@@ -150,7 +154,8 @@ puts only the top dialog's body in the tree, so the buttons of the one underneat
 Since 2026-12-02 every desktop window that shows a view of the app has the menu bar of `MainView` at the top and its
 display switches at the bottom, so the user can work from any window without going back to the main one. They are
 **one control each**, `Controls/AppMenuBar.axaml` and `Controls/DisplaySwitches.axaml`, moved out of `MainView.axaml`
-verbatim; `MainView` and `ChildWindow` both embed them, and nothing of either exists twice.
+verbatim; `MainView` and `ChildWindow` both embed them, and nothing of either exists twice. Both derive from
+`Controls/MainViewModelControl`, which takes the data context (`ShareViewModel`) for the two of them.
 
 | Window | Bars | Why |
 |---|---|---|
@@ -173,6 +178,16 @@ verbatim; `MainView` and `ChildWindow` both embed them, and nothing of either ex
   with the bars the body gets their height (about 32 each) less; a content-sized dimension grows by it instead. No
   compensation on purpose - the declared sizes are adjusted by looking, as they were measured. The chart dialogs,
   whose lifted `Width`/`Height` become the window size (see "Resizing"), lose that height from the chart.
+- **A resizable window's minimum height counts the bars** (`ChildWindow.UpdateMinimumHeight`, since 2026-12-02).
+  With the body's minimum alone a chart window (body `MinHeight` 320) could be dragged so small that the body was
+  arranged taller than its row, at a negative y, over the menu bar, which could then not be clicked. The minimum is
+  the body's plus the `Bounds.Height` of the two `LazyPanel`s (`MenuBarPanel`, `SwitchesPanel`, zero while hidden),
+  recomputed on their `SizeChanged` - they are built lazily and the switches wrap - on a change of
+  `ShowsMenuBarAndSwitches`, and when resizing is switched on or off. A window that is not resizable has no minimum,
+  as before.
+- **The switches wrap** (`WrapPanel`, `ItemSpacing="24"`, `LineSpacing="8"`, margin `16,8`): the German labels are
+  long, and in a page window as narrow as the battery page's 680 the third was cut off in one row. Wide enough, it
+  is the one row it always was.
 - **A closed window lets go of its tree** (`ChildWindow.OnClosed` sets `Content = null`). The bars are bound to a
   singleton that outlives every window - property changes, commands' `CanExecuteChanged`, the flyouts' item
   sources. Measured headless: a closed Avalonia window takes its tree off the visual tree but leaves it in the
@@ -312,7 +327,9 @@ apply to it; what the two have in common is that the maximum the body declares i
 **A window also lifts an explicit `Width` and `Height` off the body** (since 2026-09-20): the two chart dialogs
 state their size that way, because that is what the frame's `DragResize` needs, and in a window an explicit size
 stays what it is - the body sat at 1160 in the middle of a window dragged to 1600. `ChildWindow.ApplyContentLimits`
-sets them to `NaN`, hands the body's `MinWidth`/`MinHeight` to the window, and the lifted size is what the window
+sets them to `NaN`, hands the body's `MinWidth` to the window and its `MinHeight` plus the height of the menu bar and
+the switches, where the window shows them (`UpdateMinimumHeight`, see "Which windows have the menu bar and the
+switches"), and the lifted size is what the window
 opens at where `InitialWindowSize` says nothing (`ApplyInitialSize`); switching resizing off puts it all back.
 `A_resizable_window_lifts_the_explicit_size_off_its_body_and_opens_at_it` pins it.
 
@@ -520,10 +537,19 @@ and the dialog window still standing with its caller still waiting after the mai
 
 `AppMenuBarTests` pins "Which windows have the menu bar and the switches": a page window has both, the menu bar
 above the page and the switches below it, and grows by them; a dialog with default parameters and a message box
-have neither and build neither; a dialog that asks gets both; the bars' data context is the container's
-`MainViewModel`, creating them starts no login (no extra window, no dialog in the queue), and a switch in a page
-window writes `IncludeInverterPower` and follows it; a closed window has let go of its tree, logically too; and
-`MainView` has exactly one of each.
+have neither and build neither; a dialog that asks gets both, and so do the price chart and the Solar.web chart
+opened through `MainViewModel`'s own commands (their load fails headless and puts a message box up, which the test
+closes); the bars' data context is the container's `MainViewModel`, creating them starts no login (no extra window,
+no dialog in the queue), and a switch in a page window writes `IncludeInverterPower` and follows it; the entries of
+the Settings and the Details menu in a page window carry `SettingsCommand` / `ShowDetailsCommand` (the
+`ElementName=DetailsButton` lookup from inside the flyout); a resizable window with the bars has the body's minimum
+height plus the bars as its own, and its body stays below the menu bar at that minimum, while one without the bars
+keeps the body's minimum; the switches wrap at 300 wide with all three inside the control and are one row 24 apart
+when wide; closing the pages for a logout restores a minimized main window (whether it is activated cannot be seen
+headless - every window ever activated reports `IsActive`); a closed window has let go of its tree, logically too;
+and `MainView` has exactly one of each. Not tested: a whole `MainViewModel.Logout` - it ends in the login dialog,
+whose view model resolves an `ICache` into a static field and the server-based key provider, which the headless
+tests have no fakes for, and it never completes there.
 
 `GaugeColoringTests` pins the paragraph above: a gauge in a `GaugeGroups` panel in a window with no `MainView`
 anywhere follows the switch, a window opened later starts the way the switch stands, and the resource carries the

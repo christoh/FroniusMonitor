@@ -1,21 +1,26 @@
-<UserControl xmlns="https://github.com/avaloniaui"
-             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
-             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
-             xmlns:vm="clr-namespace:De.Hochstaetter.HomeAutomationClient.ViewModels"
-             xmlns:co="clr-namespace:De.Hochstaetter.HomeAutomationClient.Converters"
-             xmlns:p="clr-namespace:De.Hochstaetter.Fronius.Localization;assembly=Fronius"
-             mc:Ignorable="d" d:DesignWidth="1000" d:DesignHeight="40"
-             x:Class="De.Hochstaetter.HomeAutomationClient.Controls.DisplaySwitches"
-             x:DataType="vm:MainViewModel">
+<c:MainViewModelControl xmlns="https://github.com/avaloniaui"
+                        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+                        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+                        xmlns:c="clr-namespace:De.Hochstaetter.HomeAutomationClient.Controls"
+                        xmlns:vm="clr-namespace:De.Hochstaetter.HomeAutomationClient.ViewModels"
+                        xmlns:co="clr-namespace:De.Hochstaetter.HomeAutomationClient.Converters"
+                        xmlns:p="clr-namespace:De.Hochstaetter.Fronius.Localization;assembly=Fronius"
+                        mc:Ignorable="d" d:DesignWidth="1000" d:DesignHeight="40"
+                        x:Class="De.Hochstaetter.HomeAutomationClient.Controls.DisplaySwitches"
+                        x:DataType="vm:MainViewModel">
     <!-- The display switches of the app: at the bottom of MainView, and on the desktop at the bottom of every window
          a detail page or a view of data opens in (ChildWindow.ShowsMenuBarAndSwitches). One control, so that it exists
-         once. Its data context is the MainViewModel singleton, set in the code behind - see ShareViewModel.
+         once. Its data context is the MainViewModel singleton, set by its base class,
+         MainViewModelControl - see ShareViewModel.
          The switches apply to every view, so they live here and not in one of them.
          FallbackValue=False: without a MainViewModel (the designer, a test without one) there is nothing to switch,
-         and a binding with no source would otherwise leave IsVisible at its default, true. -->
-    <StackPanel Orientation="Horizontal" Spacing="24" Margin="16,8" IsVisible="{Binding IsReady, FallbackValue=False}"
-                IsEnabled="{Binding IsModalDialogVisible, Converter={co:BoolInverter}}">
+         and a binding with no source would otherwise leave IsVisible at its default, true.
+         A WrapPanel, not a StackPanel: the labels are long in German, and a page window can be narrow - the battery
+         page opens 680 wide - where a single row cut the third switch off. In a wide window it is the one row it
+         was, with the same 24 between the switches; ChildWindow keeps its minimum height in step when it wraps. -->
+    <WrapPanel Orientation="Horizontal" ItemSpacing="24" LineSpacing="8" Margin="16,8" IsVisible="{Binding IsReady, FallbackValue=False}"
+               IsEnabled="{Binding IsModalDialogVisible, Converter={co:BoolInverter}}">
         <ToggleButton Classes="OnOff Labeled" Height="16" VerticalAlignment="Center" IsChecked="{Binding ColorAllTicks}"
                       Content="{x:Static p:Resources.ColorAllGaugeTicks}" />
         <!-- Overrides the light/dark variant the OS or browser reported; see MainViewModel.IsDarkMode. -->
@@ -25,5 +30,5 @@
              the power flow page. See MainViewModel.IncludeInverterPower and IPowerDisplayOptions. -->
         <ToggleButton Classes="OnOff Labeled" Height="16" VerticalAlignment="Center" IsChecked="{Binding IncludeInverterPower}"
                       Content="{x:Static p:Resources.IncludeInverterPower}" />
-    </StackPanel>
-</UserControl>
+    </WrapPanel>
+</c:MainViewModelControl>
