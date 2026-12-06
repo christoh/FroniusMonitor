@@ -390,13 +390,16 @@ data: `DeviceVisibility` does not list it for guests.
   can move the colours of the ids sorted after it. Tooltip: the left half of a category (and its centre) is the
   balance as before, the right half (`position > category`) the consumers' rows, top first, zero and null values
   left out, total named `Consumption`. The renderer stacks each group on its own bases: with consumers at
-  `x - PairOffset` and `x + PairOffset` (0.21), each `PairColumnWidth` (0.36) wide - 0.06 apart, 0.22 to the next
-  pair -, otherwise at `x`, `SingleColumnWidth` 0.75 as before; the crosshair stays on the category.
+  `x - PairOffset` and `x + PairOffset`, each `PairColumnWidth` (0.36) wide; `PairOffset` is half a column (0.18),
+  so the two columns of a category **touch** (no margin between them, the developer's request of 2026-12-06; until
+  then 0.21, 0.06 apart) and stand 0.28 from the next pair -, otherwise at `x`, `SingleColumnWidth` 0.75 as before;
+  the crosshair stays on the category.
   Tests: `SolarWebChartModelTests` (conversion, Other with its clamping and its null, colours by sorted id
   surviving a period where one consumer is an empty series, the wrap after ten, groups, tooltip per half,
   unchanged without consumers or with consumers without values), `SolarWebChartRendererTests` (the plottables of a
-  `Plot` nobody renders: the pair's positions and widths, the gap, no bars and no legend for an empty consumer,
-  one centred column without consumers) and `SolarWebChartViewModelTests` (a `DispatchProxy` web client,
+  `Plot` nobody renders: the pair's positions and widths, the two columns touching with a wider gap to the next
+  pair, no bars and no legend for an empty consumer, one centred column without consumers) and
+  `SolarWebChartViewModelTests` (a `DispatchProxy` web client,
   `FakeSolarWebWebClient`, with `AnswerAsync` to hold the consumers back in a `TaskCompletionSource`, behind
   `HeadlessAvalonia.Reset`, which every test calls again in a `finally`). Verified 2026-12-02 by rendering a
   German consumption month headless (30 days, four consumers, one in Wh, one empty) in both themes.
