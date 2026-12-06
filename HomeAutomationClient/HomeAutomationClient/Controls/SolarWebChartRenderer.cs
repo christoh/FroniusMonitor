@@ -18,8 +18,8 @@ public static class SolarWebChartRenderer
     /// <summary>The width of each of the two columns of a category with consumers.</summary>
     public const double PairColumnWidth = 0.36;
 
-    /// <summary>How far the two columns of a pair stand left and right of the category: 0.06 apart, 0.22 to the next pair.</summary>
-    public const double PairOffset = 0.21;
+    /// <summary>How far the two columns of a pair stand left and right of the category: half a column, so the pair touches; 0.28 to the next pair.</summary>
+    public const double PairOffset = PairColumnWidth / 2;
 
     public static void Render(Plot plot, SolarWebChartModel model, EnergyChartPalette palette)
     {

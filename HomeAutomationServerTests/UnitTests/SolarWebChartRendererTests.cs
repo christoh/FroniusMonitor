@@ -8,7 +8,7 @@ namespace De.Hochstaetter.HomeAutomationServerTests.UnitTests;
 
 /// <summary>
 /// Where <see cref="SolarWebChartRenderer"/> puts the columns of a categorical chart: one column per category at the
-/// category without consumers, two side by side with a gap between them with consumers, and nothing at all for a
+/// category without consumers, two side by side touching each other with consumers, and nothing at all for a
 /// consumer without values. Only the plottables are looked at; nothing is rendered, so no font and no Avalonia is needed.
 /// </summary>
 public sealed class SolarWebChartRendererTests
@@ -17,7 +17,7 @@ public sealed class SolarWebChartRendererTests
     private static readonly EnergyChartPalette palette = new(HaColors.White, HaColor.FromArgb(255, 0x20, 0x20, 0x20));
 
     [Fact]
-    public void With_consumers_the_two_columns_of_a_category_stand_apart_and_an_empty_consumer_draws_nothing()
+    public void With_consumers_the_two_columns_of_a_category_touch_and_an_empty_consumer_draws_nothing()
     {
         var sep2 = sep1.AddDays(1);
         var model = SolarWebChartModel.Build(
@@ -37,9 +37,9 @@ public sealed class SolarWebChartRendererTests
         Assert.Equal([SolarWebChartRenderer.PairOffset, 1 + SolarWebChartRenderer.PairOffset], fridge.Select(b => b.Position));
         Assert.All(balance.Concat(fridge), b => Assert.Equal(SolarWebChartRenderer.PairColumnWidth, b.Size));
 
-        // A gap between the two columns of a pair, and a wider one to the next pair.
+        // The two columns of a pair touch; the next pair still stands apart by a wider gap.
         var gap = fridge[0].Position - fridge[0].Size / 2 - (balance[0].Position + balance[0].Size / 2);
-        Assert.True(gap > 0.05, $"gap {gap}");
+        Assert.Equal(0, gap);
         Assert.True(balance[1].Position - balance[1].Size / 2 - (fridge[0].Position + fridge[0].Size / 2) > gap);
 
         // "Other" stands on the fridge, in the right column.
