@@ -1957,6 +1957,24 @@
   <data name="ServerRestarting" xml:space="preserve">
     <value>Il server vegn serrà. El è puspè là, cur che ses sistem al ha reavìà; lura stos ti t&apos;annunziar da nov.</value>
   </data>
+  <data name="ServerSettingsSections_ModbusServer" xml:space="preserve">
+    <value>Server Modbus</value>
+  </data>
+  <data name="ServerSettingsSections_WebServerUrls" xml:space="preserve">
+    <value>URLs dal server da web</value>
+  </data>
+  <data name="ServerSettingsSections_TrustedProxies" xml:space="preserve">
+    <value>Proxys fidabels</value>
+  </data>
+  <data name="ServerSettingsStillBeingApplied" xml:space="preserve">
+    <value>N&apos;è anc betg reavìà suenter {0:N0} secundas. Il protocol dal server di tge ch&apos;è capità.</value>
+  </data>
+  <data name="ServerRestartRequired" xml:space="preserve">
+    <value>Il server sto vegnir reavìà, per che parameters memorisads valian: {0}</value>
+  </data>
+  <data name="ServerSettingsNotTakenUp" xml:space="preserve">
+    <value>Ils parameters èn memorisads, ma il server che curra n&apos;ha betg pudì surpigliar tuts. Quai che n&apos;è betg reussì resta franà, enfin ch&apos;ils parameters èn curregids u ch&apos;il server vegn reavìà:</value>
+  </data>
   <data name="ServerSettingsInvalidRefreshRate" xml:space="preserve">
     <value>Ils intervals da dumonda ston esser pli gronds che nulla</value>
   </data>
@@ -1973,7 +1991,7 @@
     <value>Avis sche betg cuntanschibel (min)</value>
   </data>
   <data name="RestartServerQuestion" xml:space="preserve">
-    <value>Ils parameters èn memorisads. Els valan pir cur ch&apos;il server vegn reavìà. Vul ti serrar uss il server, uschia che ses sistem (Docker, in servetsch) al reaviescha? Schi nagin al reaviescha, resta el serrà.</value>
+    <value>Ils parameters qua sutvart valan pir cur ch&apos;il server vegn reavìà. Tut l&apos;auter vala gia. Vul ti serrar uss il server, uschia che ses sistem (Docker, in servetsch) al reaviescha? Schi nagin al reaviescha, resta el serrà.</value>
   </data>
   <data name="Ipv4Watchdog" xml:space="preserve">
     <value>Surveglianza IPv4</value>

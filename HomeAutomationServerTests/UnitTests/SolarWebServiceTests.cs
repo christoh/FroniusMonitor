@@ -14,7 +14,7 @@ namespace De.Hochstaetter.HomeAutomationServerTests.UnitTests;
 /// <summary>
 /// When <see cref="SolarWebService"/> asks Solar.web and when it serves the cache: what is cached is served as it
 /// is, the tick reads the running periods and a period that has just ended once more, a 429 stops every request for
-/// the time it names and the stale chart is served meanwhile, a rejected login is never tried again, and old day
+/// the time it names and the stale chart is served meanwhile, a rejected login is not tried again on the same settings, and old day
 /// charts are removed. The clock is the test's, Solar.web and the store are fakes.
 /// </summary>
 public sealed class SolarWebServiceTests : IDisposable
@@ -595,7 +595,7 @@ public sealed class SolarWebServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task A_rejected_login_is_thrown_once_and_never_tried_again_and_the_cache_still_serves()
+    public async Task A_rejected_login_is_thrown_once_and_not_tried_again_on_the_same_settings_and_the_cache_still_serves()
     {
         await service.StartAsync(TestContext.Current.CancellationToken);
         await service.GetChartAsync(SolarWebInterval.Day, SolarWebView.Production, tomorrow, TestContext.Current.CancellationToken);
@@ -611,7 +611,7 @@ public sealed class SolarWebServiceTests : IDisposable
         Assert.Equal("rejected", refused.InnerException?.Message);
         Assert.Equal(2, client.Requests);
 
-        // Not even with a right password later: the server has to be restarted.
+        // Not even when Solar.web would accept it later: the settings have to change, or the server to be restarted.
         client.Refusal = null;
         clock.Now = noon.AddHours(5);
         await Assert.ThrowsAsync<SolarWebLoginException>(() => service.GetChartAsync(SolarWebInterval.Month, SolarWebView.Production, today, TestContext.Current.CancellationToken));

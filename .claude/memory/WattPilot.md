@@ -313,7 +313,11 @@ settings chooses `WattPilotElectricityService` as the app's price source.
 
 **Server (`HomeAutomationServer`)** registers `IWattPilotService` as **transient** and `WattPilotDataCollector`
 as the singleton that owns one service per configured `WebConnection` (`Settings.WattPilotConnections` →
-`WattPilotParameters.Connections`). It reconnects from two places, and both are one `StartAsync`:
+`WattPilotParameters.Connections`). Since 2026-12-07 the collector starts again when the settings dialog changes
+those connections (`ServerSettings.LiveReload.md`), so `StopAsync` takes each service out of the dictionary
+*before* it stops it and withdraws its `WattPilot` and `WattPilotUpdate` devices, and `OnUpdate`,
+`OnLostConnection` and the watchdog look the service up first: an event of a service that is being stopped
+must not publish a charger the settings no longer name, nor reconnect it. It reconnects from two places, and both are one `StartAsync`:
 `OnLostConnection` when the reader ends for any reason, and a 15 second watchdog for a service that has been
 silent for 15 seconds - a half-open socket delivers nothing and raises nothing - or that never came up. A start
 attempt stamps `LastMessageReceived`, so the watchdog does not interrupt a handshake that is still within its own

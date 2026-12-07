@@ -3,7 +3,8 @@ namespace De.Hochstaetter.HomeAutomationServer.Services.DataCollectors;
 public sealed class Gen24DataCollector(
     ILogger<Gen24DataCollector> logger,
     IOptionsMonitor<Gen24DataCollectorParameters> options,
-    IDataControlService dataControlService
+    IDataControlService dataControlService,
+    SettingsChangeTracker? tracker = null
 ) : IHomeAutomationRunner, IGen24ConfigRefresher, IAsyncDisposable
 {
     /// <summary>
@@ -40,6 +41,7 @@ public sealed class Gen24DataCollector(
     private const string Gen24 = "GEN24 inverter";
 
     private CancellationTokenSource? tokenSource;
+    private SettingsReaction<Gen24DataCollectorParameters>? settingsReaction;
     private DateTime lastLogTime = DateTime.MinValue;
     private Gen24DataCollectorParameters Parameters => options.CurrentValue;
     private IEnumerable<WebConnection> Connections => Parameters.Connections ?? throw new ArgumentNullException(nameof(options), @$"{nameof(options)} are not configured");
@@ -47,6 +49,8 @@ public sealed class Gen24DataCollector(
 
     public void Dispose()
     {
+        settingsReaction?.Dispose();
+
         try
         {
             StopAsync().GetAwaiter().GetResult();
@@ -59,6 +63,8 @@ public sealed class Gen24DataCollector(
 
     public async ValueTask DisposeAsync()
     {
+        settingsReaction?.Dispose();
+
         try
         {
             await StopAsync().ConfigureAwait(false);
@@ -72,6 +78,10 @@ public sealed class Gen24DataCollector(
     public async Task StartAsync(CancellationToken token = default)
     {
         await StopAsync(token);
+
+        // The connections and the polling intervals alike: the collector starts again on either, which also cuts
+        // short a wait for a config read that was begun on the interval before.
+        settingsReaction ??= options.RestartOnChange(this, tracker, logger);
         tokenSource = new CancellationTokenSource();
 
         foreach (var connection in Connections)
@@ -128,6 +138,11 @@ public sealed class Gen24DataCollector(
         runningSensorTasks.Clear();
         runningConfigTasks.Clear();
         tokenSource = null;
+
+        // After the loops have ended, so that none of them publishes its inverter again behind this. An inverter
+        // the settings no longer name would otherwise stay behind for every client that connects.
+        var devices = dataControlService.Entities.Where(e => e.Value.Device is Gen24System).Select(e => e.Key).ToList();
+        await dataControlService.RemoveAsync(devices, token).ConfigureAwait(false);
     }
 
     private async Task Update(Gen24System gen24System, SemaphoreSlim semaphore, RepeatedFailure failures)

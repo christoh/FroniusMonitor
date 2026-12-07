@@ -78,7 +78,11 @@ member, so it needs a cast, and is empty until the first config read has happene
 so no round ever replaced the entry of the one before it: each left another entry behind holding a task that had
 already finished, for as long as the server ran, and `StopAsync` then waited on every one of them.
 `StopAsync` also clears all three, or a restart - which builds new inverters, and therefore new keys - would leave
-the entries of the previous run behind for good.
+the entries of the previous run behind for good. Such a restart is no longer rare: since 2026-12-07 the collector
+starts again whenever the settings dialog changes the inverter connections or the polling settings
+(`ServerSettings.LiveReload.md`), and `StopAsync` therefore also withdraws its `Gen24System`s from
+`IDataControlService` once the loops have ended. It does not dispose the `CancellationTokenSource` it cancelled:
+a round that is still finishing reads its `Token`.
 
 `Gen24DataCollectorTests` starts a real collector for a second to show it, because there is no round without one.
 It points the connection at `http://` - not a URL an `HttpClient` can be built for - so every read fails at once,

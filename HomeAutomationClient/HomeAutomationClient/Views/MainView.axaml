@@ -18,7 +18,22 @@
              x:DataType="vm:MainViewModel"
              c:ZoomBox.IsScope="True">
     <Grid RowDefinitions="Auto,*,Auto">
-        <c:AppMenuBar Grid.Row="0"/>
+        <StackPanel Grid.Row="0">
+            <c:AppMenuBar />
+            <!-- What the server has saved but only takes up once it has started again. Under the menu rather than
+                 in a message box, because it stays true until somebody restarts the server - and that need not be
+                 whoever saved the settings. -->
+            <Border IsVisible="{Binding ShowRestartHint}" Padding="8,4"
+                    Background="{DynamicResource DeviceOuterBackgroundWarning}"
+                    BorderBrush="{DynamicResource DeviceBorder}" BorderThickness="0,0,0,1">
+                <Grid ColumnDefinitions="Auto,*,Auto">
+                    <i:WarningIcon Width="20" Height="20" VerticalAlignment="Center" />
+                    <TextBlock Grid.Column="1" Margin="8,0" VerticalAlignment="Center" TextWrapping="Wrap"
+                               Foreground="{DynamicResource ForegroundBrush}" Text="{Binding RestartHintText}" />
+                    <Button Grid.Column="2" VerticalAlignment="Center" Content="{x:Static p:Resources.RestartServer}" Command="{Binding RestartServerCommand}" />
+                </Grid>
+            </Border>
+        </StackPanel>
         <UserControl Grid.Row="1" Content="{Binding MainViewContent}" IsEnabled="{Binding IsModalDialogVisible, Converter={co:BoolInverter}}"/>
 
         <c:DisplaySwitches Grid.Row="2"/>

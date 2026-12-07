@@ -8,11 +8,11 @@ namespace De.Hochstaetter.HomeAutomationServer.Services;
 /// </summary>
 /// <remarks>
 ///     A session is stored only for the account it was obtained for. The service logs in with the connection the
-///     collector was started with, and the settings dialog of the client can have written another account into
-///     <see cref="Settings" /> since, or no Toshiba section at all - the server only takes it up when it starts
-///     again. Stored then, the old account's session would be used for the new one after that restart, for as long
-///     as it lasts, which is months. So it is not stored: the service keeps it in memory until the restart anyway,
-///     and the new account logs in afresh after it.
+///     collector started it with, and the settings dialog of the client can have written another account into
+///     <see cref="Settings" /> since, or no Toshiba section at all. The collector starts again on that a moment
+///     later, but a login that was under way is the old account's and may finish in between. Stored then, the old
+///     account's session would be used for the new one for as long as it lasts, which is months. So it is not
+///     stored: the collector is about to log in afresh anyway.
 /// </remarks>
 public sealed class ToshibaHvacSessionStore(Settings settings, IOptionsMonitor<ToshibaHvacDataCollectorParameters> collectorParameters, ILogger<ToshibaHvacSessionStore> logger) : IToshibaHvacSessionStore
 {
@@ -20,9 +20,9 @@ public sealed class ToshibaHvacSessionStore(Settings settings, IOptionsMonitor<T
 
     public async Task SaveSessionAsync(ToshibaHvacSession session)
     {
-        // The connection the running collector logs in with. Through the monitor the collector reads, because that
-        // one built its value when the collector started and has kept it since; a fresh IOptions would build its
-        // own, from whatever Settings.ToshibaHvac is by now.
+        // The connection the running collector logs in with. Through the monitor the collector reads: its value is
+        // built again only once the settings are saved and the collector is told to start again on them, so until
+        // then it is the account this session belongs to.
         if (settings.ToshibaHvac is not { } toshiba || !toshiba.IsSameAccountAs(collectorParameters.CurrentValue.Connection))
         {
             if (logger.IsEnabled(LogLevel.Information))

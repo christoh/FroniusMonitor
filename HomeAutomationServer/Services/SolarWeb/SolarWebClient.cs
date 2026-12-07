@@ -41,6 +41,10 @@ public sealed class SolarWebClient : ISolarWebClient, IDisposable
     private readonly ILogger<SolarWebClient> logger;
     private readonly HttpClient client;
     private readonly TimeProvider clock;
+
+    /// <summary>The cookie jar, where the handler is one of <see cref="CreateHandler" />'s. A test's own handler keeps its cookies itself.</summary>
+    private readonly CookieContainer? cookies;
+
     private ConsumerDevices? consumerDevices;
 
     public SolarWebClient(ILogger<SolarWebClient> logger) : this(logger, CreateHandler(), null)
@@ -52,6 +56,7 @@ public sealed class SolarWebClient : ISolarWebClient, IDisposable
     {
         this.logger = logger;
         clock = timeProvider ?? TimeProvider.System;
+        cookies = (handler as HttpClientHandler)?.CookieContainer;
         // Solar.web has been seen to take well over 30 seconds for a day chart from the production server on
         // 2026-09-20; a timeout there costs the request and, with the request gate, delays the next one anyway.
         client = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(90) };
@@ -324,6 +329,25 @@ public sealed class SolarWebClient : ISolarWebClient, IDisposable
     private static bool IsJson(HttpResponseMessage response) => response.Content.Headers.ContentType?.MediaType?.Contains("json", StringComparison.OrdinalIgnoreCase) == true;
 
     private static Uri Resolve(Uri page, string? action) => string.IsNullOrEmpty(action) ? page : new Uri(page, action);
+
+    /// <inheritdoc />
+    /// <remarks>
+    ///     A <see cref="CookieContainer" /> cannot be emptied, but a cookie that has expired is not sent any more and
+    ///     is dropped the next time the container looks at it. The consumer devices go as well: they are the ones
+    ///     the account before could see.
+    /// </remarks>
+    public void ForgetSession()
+    {
+        if (cookies != null)
+        {
+            foreach (Cookie cookie in cookies.GetAllCookies())
+            {
+                cookie.Expired = true;
+            }
+        }
+
+        consumerDevices = null;
+    }
 
     public void Dispose() => client.Dispose();
 

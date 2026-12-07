@@ -5730,7 +5730,7 @@ namespace De.Hochstaetter.Fronius.Localization {
         }
 
         /// <summary>
-        ///   Looks up a localized string similar to The settings were saved. They only take effect when the server starts again. Stop the server now so that its host (Docker, a service) restarts it? Where nothing restarts it, it stays stopped..
+        ///   Looks up a localized string similar to The settings listed below only take effect when the server starts again. Everything else is already in effect. Stop the server now so that its host (Docker, a service) restarts it? Where nothing restarts it, it stays stopped..
         /// </summary>
         public static string RestartServerQuestion {
             get {
@@ -5753,6 +5753,60 @@ namespace De.Hochstaetter.Fronius.Localization {
         public static string ServerRestarting {
             get {
                 return ResourceManager.GetString("ServerRestarting", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Modbus server.
+        /// </summary>
+        public static string ServerSettingsSections_ModbusServer {
+            get {
+                return ResourceManager.GetString("ServerSettingsSections_ModbusServer", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Web server URLs.
+        /// </summary>
+        public static string ServerSettingsSections_WebServerUrls {
+            get {
+                return ResourceManager.GetString("ServerSettingsSections_WebServerUrls", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Trusted proxies.
+        /// </summary>
+        public static string ServerSettingsSections_TrustedProxies {
+            get {
+                return ResourceManager.GetString("ServerSettingsSections_TrustedProxies", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Has not finished starting again after {0:N0} seconds. The log of the server says what became of it..
+        /// </summary>
+        public static string ServerSettingsStillBeingApplied {
+            get {
+                return ResourceManager.GetString("ServerSettingsStillBeingApplied", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to The server has to be restarted for saved settings to take effect: {0}.
+        /// </summary>
+        public static string ServerRestartRequired {
+            get {
+                return ResourceManager.GetString("ServerRestartRequired", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to The settings were saved, but the running server could not take up all of them. What failed stays stopped until the settings are corrected or the server restarts:.
+        /// </summary>
+        public static string ServerSettingsNotTakenUp {
+            get {
+                return ResourceManager.GetString("ServerSettingsNotTakenUp", resourceCulture);
             }
         }
 

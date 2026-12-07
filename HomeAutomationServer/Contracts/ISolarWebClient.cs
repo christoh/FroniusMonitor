@@ -21,4 +21,10 @@ public interface ISolarWebClient
 
     /// <summary>The firmware of every component of the system, as Solar.web's firmware page shows it.</summary>
     Task<SolarWebFirmwareStatus> GetFirmwareStatusAsync(SolarWebSettings settings, CancellationToken token = default);
+
+    /// <summary>
+    ///     Gives up the cookies, so that the next request logs in again. For when the settings name another
+    ///     account: the session held is the one of the account before, and Solar.web would go on answering for it.
+    /// </summary>
+    void ForgetSession();
 }

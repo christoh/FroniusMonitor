@@ -16,12 +16,18 @@ namespace De.Hochstaetter.HomeAutomationServer.Services.DataCollectors;
 ///         because the realtime channel loses the odd message and the HTTPS side has the full state; and it is the retry
 ///         for a connection that failed to come up or that the service could not reopen, at a much shorter interval.
 ///     </para>
+///     <para>
+///         When the account or the refresh rate changes while the server runs, the collector starts again: the
+///         service is stopped, the devices are withdrawn, and the service is started on the account the settings
+///         name now - with the session stored for it, where the account is the same, and with a login otherwise.
+///     </para>
 /// </remarks>
 public sealed class ToshibaHvacDataCollector(
     ILogger<ToshibaHvacDataCollector> logger,
     IOptionsMonitor<ToshibaHvacDataCollectorParameters> options,
     IDataControlService dataControlService,
-    IToshibaHvacService service
+    IToshibaHvacService service,
+    SettingsChangeTracker? tracker = null
 ) : IHomeAutomationRunner, IAsyncDisposable
 {
     /// <summary>How soon a connection that is down is tried again.</summary>
@@ -30,11 +36,14 @@ public sealed class ToshibaHvacDataCollector(
     private readonly SemaphoreSlim timerSemaphore = new(1, 1);
     private Timer? timer;
     private bool isStarted;
+    private SettingsReaction<ToshibaHvacDataCollectorParameters>? settingsReaction;
 
     private ToshibaHvacDataCollectorParameters Parameters => options.CurrentValue;
 
     public void Dispose()
     {
+        settingsReaction?.Dispose();
+
         try
         {
             StopAsync().GetAwaiter().GetResult();
@@ -50,6 +59,8 @@ public sealed class ToshibaHvacDataCollector(
 
     public async ValueTask DisposeAsync()
     {
+        settingsReaction?.Dispose();
+
         try
         {
             await StopAsync().ConfigureAwait(false);
@@ -66,6 +77,9 @@ public sealed class ToshibaHvacDataCollector(
     public async Task StartAsync(CancellationToken token = default)
     {
         await StopAsync(token).ConfigureAwait(false);
+
+        // Before the account is looked at: a server without one has to hear of the settings that give it one.
+        settingsReaction ??= options.RestartOnChange(this, tracker, logger);
 
         if (Parameters.Connection is not { UserName.Length: > 0 })
         {

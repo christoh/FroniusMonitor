@@ -84,6 +84,17 @@ public sealed partial class FakeUpdateService : BindableBase, IUpdateService
         remove { }
     }
 
+    public ServerStatus? ServerStatus { get; private set; }
+
+    public event EventHandler<ServerStatus>? ServerStatusChanged;
+
+    /// <summary>The server says what waits for its restart, the way the hub delivers it.</summary>
+    public void Receive(ServerStatus status)
+    {
+        ServerStatus = status;
+        ServerStatusChanged?.Invoke(this, status);
+    }
+
     public Task StartAsync(Roles roles) => Task.CompletedTask;
 
     public Task StopAsync() => Task.CompletedTask;

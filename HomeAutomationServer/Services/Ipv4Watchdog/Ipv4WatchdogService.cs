@@ -27,6 +27,11 @@ namespace De.Hochstaetter.HomeAutomationServer.Services.Ipv4Watchdog;
 /// time, with the clock of the injected <see cref="TimeProvider"/>: what is due is done, everything else waits for a
 /// later tick. So a test moves the clock and ticks by hand, and nothing in here sleeps.
 /// </para>
+/// <para>
+/// When the settings change while the server runs, the watchdog starts again on them. A cycle that is running then
+/// is treated like one a stopping server left behind: it is in the store, and the start finishes it - with the box
+/// the settings name now.
+/// </para>
 /// </remarks>
 public sealed class Ipv4WatchdogService : IHomeAutomationRunner, IIpv4WatchdogService
 {
@@ -43,7 +48,9 @@ public sealed class Ipv4WatchdogService : IHomeAutomationRunner, IIpv4WatchdogSe
     private readonly Func<FritzBoxHttpClientOptions, FritzBoxHttpClient> createHttpClient;
     private readonly SemaphoreSlim tickSemaphore = new(1, 1);
     private readonly RepeatedFailure tickFailures;
+    private readonly SettingsChangeTracker? tracker;
 
+    private SettingsReaction<Ipv4WatchdogParameters>? settingsReaction;
     private ITimer? timer;
     private CancellationTokenSource? tokenSource;
     private FritzBoxHttpClient? http;
@@ -69,8 +76,9 @@ public sealed class Ipv4WatchdogService : IHomeAutomationRunner, IIpv4WatchdogSe
         ILogger<Ipv4WatchdogService> logger,
         IOptionsMonitor<Ipv4WatchdogParameters> options,
         IIpv4WatchdogStore store,
-        IPinger pinger
-    ) : this(logger, options, store, pinger, TimeProvider.System, o => new FritzBoxHttpClient(o)) { }
+        IPinger pinger,
+        SettingsChangeTracker? tracker = null
+    ) : this(logger, options, store, pinger, TimeProvider.System, o => new FritzBoxHttpClient(o), tracker) { }
 
     internal Ipv4WatchdogService
     (
@@ -79,9 +87,11 @@ public sealed class Ipv4WatchdogService : IHomeAutomationRunner, IIpv4WatchdogSe
         IIpv4WatchdogStore store,
         IPinger pinger,
         TimeProvider clock,
-        Func<FritzBoxHttpClientOptions, FritzBoxHttpClient> createHttpClient
+        Func<FritzBoxHttpClientOptions, FritzBoxHttpClient> createHttpClient,
+        SettingsChangeTracker? tracker = null
     )
     {
+        this.tracker = tracker;
         this.logger = logger;
         this.options = options;
         this.store = store;
@@ -108,6 +118,9 @@ public sealed class Ipv4WatchdogService : IHomeAutomationRunner, IIpv4WatchdogSe
     public async Task StartAsync(CancellationToken token = default)
     {
         await StopAsync(token).ConfigureAwait(false);
+
+        // Before the element is looked at: a server without one has to hear of the settings that give it one.
+        settingsReaction ??= options.RestartOnChange(this, tracker, logger);
 
         if (options.CurrentValue.Settings is not { IsConfigured: true } configured)
         {
@@ -223,6 +236,8 @@ public sealed class Ipv4WatchdogService : IHomeAutomationRunner, IIpv4WatchdogSe
 
     public void Dispose()
     {
+        settingsReaction?.Dispose();
+
         try
         {
             StopAsync().ConfigureAwait(false).GetAwaiter().GetResult();

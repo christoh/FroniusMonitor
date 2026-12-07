@@ -1974,6 +1974,24 @@
   <data name="ServerRestarting" xml:space="preserve">
     <value>Der Server wird beendet. Er ist wieder da, sobald ihn seine Umgebung neu gestartet hat; dann musst Du Dich neu anmelden.</value>
   </data>
+  <data name="ServerSettingsSections_ModbusServer" xml:space="preserve">
+    <value>Modbus-Server</value>
+  </data>
+  <data name="ServerSettingsSections_WebServerUrls" xml:space="preserve">
+    <value>URLs des Webservers</value>
+  </data>
+  <data name="ServerSettingsSections_TrustedProxies" xml:space="preserve">
+    <value>Vertrauenswürdige Proxys</value>
+  </data>
+  <data name="ServerSettingsStillBeingApplied" xml:space="preserve">
+    <value>Ist nach {0:N0} Sekunden noch nicht wieder gestartet. Was daraus geworden ist, steht im Log des Servers.</value>
+  </data>
+  <data name="ServerRestartRequired" xml:space="preserve">
+    <value>Der Server muss neu gestartet werden, damit gespeicherte Einstellungen wirken: {0}</value>
+  </data>
+  <data name="ServerSettingsNotTakenUp" xml:space="preserve">
+    <value>Die Einstellungen wurden gespeichert, aber der laufende Server konnte nicht alle übernehmen. Was fehlgeschlagen ist, bleibt angehalten, bis die Einstellungen korrigiert sind oder der Server neu startet:</value>
+  </data>
   <data name="ServerSettingsInvalidRefreshRate" xml:space="preserve">
     <value>Die Abfrageintervalle müssen größer als null sein</value>
   </data>
@@ -1990,7 +2008,7 @@
     <value>Warnung bei Nichterreichbarkeit (min)</value>
   </data>
   <data name="RestartServerQuestion" xml:space="preserve">
-    <value>Die Einstellungen wurden gespeichert. Sie wirken erst, wenn der Server neu startet. Soll der Server jetzt beendet werden, damit ihn seine Umgebung (Docker, ein Dienst) neu startet? Startet ihn nichts neu, bleibt er beendet.</value>
+    <value>Die unten aufgeführten Einstellungen wirken erst, wenn der Server neu startet. Alles andere gilt bereits. Soll der Server jetzt beendet werden, damit ihn seine Umgebung (Docker, ein Dienst) neu startet? Startet ihn nichts neu, bleibt er beendet.</value>
   </data>
   <data name="Ipv4Watchdog" xml:space="preserve">
     <value>IPv4-Wächter</value>

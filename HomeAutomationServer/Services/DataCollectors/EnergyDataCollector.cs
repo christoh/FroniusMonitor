@@ -28,7 +28,8 @@ public sealed class EnergyDataCollector(
     IAwattarClient awattar,
     IDwdWeatherClient dwd,
     IEnergyHistoryStore store,
-    TimeProvider? timeProvider = null
+    TimeProvider? timeProvider = null,
+    SettingsChangeTracker? tracker = null
 ) : IHomeAutomationRunner, IEnergyDataService, IAsyncDisposable
 {
     /// <summary>How soon a day that should be complete but is not is asked for again, outside the windows.</summary>
@@ -37,6 +38,7 @@ public sealed class EnergyDataCollector(
     private readonly TimeProvider clock = timeProvider ?? TimeProvider.System;
     private readonly SemaphoreSlim tickSemaphore = new(1, 1);
     private ITimer? timer;
+    private SettingsReaction<EnergyDataCollectorParameters>? settingsReaction;
     private bool isStarted;
     private bool startupFetched;
     private TimeZoneInfo zone = TimeZoneInfo.Local;
@@ -58,6 +60,8 @@ public sealed class EnergyDataCollector(
 
     public void Dispose()
     {
+        settingsReaction?.Dispose();
+
         try
         {
             StopAsync().GetAwaiter().GetResult();
@@ -73,6 +77,8 @@ public sealed class EnergyDataCollector(
 
     public async ValueTask DisposeAsync()
     {
+        settingsReaction?.Dispose();
+
         try
         {
             await StopAsync().ConfigureAwait(false);
@@ -89,6 +95,9 @@ public sealed class EnergyDataCollector(
     public async Task StartAsync(CancellationToken token = default)
     {
         await StopAsync(token).ConfigureAwait(false);
+
+        // Before the section is looked at: a server without one has to hear of the settings that give it one.
+        settingsReaction ??= options.RestartOnChange(this, tracker, logger);
 
         if (Parameters.Settings is not { } settings)
         {
@@ -125,12 +134,33 @@ public sealed class EnergyDataCollector(
             timer = null;
         }
 
-        if (dataControlService.Entities.ContainsKey(EnergyChartData.DeviceId))
-        {
-            dataControlService.Remove(EnergyChartData.DeviceId);
-        }
+        // Waits for a tick that is running, so that it does not publish behind this what it made of the settings
+        // it began with: the collector starts again when they change.
+        await tickSemaphore.WaitAsync(token).ConfigureAwait(false);
 
-        Current = null;
+        try
+        {
+            if (dataControlService.Entities.ContainsKey(EnergyChartData.DeviceId))
+            {
+                dataControlService.Remove(EnergyChartData.DeviceId);
+            }
+
+            Current = null;
+
+            // What was fetched and when belongs to the settings it was fetched for: another region, station or
+            // tariff is read at the next start as it is when the server starts.
+            startupFetched = false;
+            lastPriceAttempt = DateTimeOffset.MinValue;
+            lastProductionAttempt = DateTimeOffset.MinValue;
+            lastWeatherPoll = DateTimeOffset.MinValue;
+            componentsDay = DateOnly.MinValue;
+            weatherStationName = null;
+            lastWattPilotPrices = null;
+        }
+        finally
+        {
+            tickSemaphore.Release();
+        }
     }
 
     public async Task<EnergyChartData> GetDayAsync(DateOnly day, CancellationToken token = default)

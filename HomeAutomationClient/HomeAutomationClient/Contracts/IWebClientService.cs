@@ -103,10 +103,11 @@ public interface IWebClientService : IDisposable
 
     /// <summary>
     /// Writes the whole setup back to the server's <c>Settings.xml</c>. What <see cref="ServerSettings"/> does not
-    /// carry - the users above all - keeps the value the server holds. Nothing takes effect until the server starts
-    /// again; see <see cref="RestartServer"/>. Needs the Administrator role.
+    /// carry - the users above all - keeps the value the server holds. The server takes up what changed while it
+    /// runs, and the answer says how that went: what changed, what could not be taken up, and what only counts
+    /// once the server has started again - see <see cref="RestartServer"/>. Needs the Administrator role.
     /// </summary>
-    Task<ApiResult<bool>> SetServerSettings(ServerSettings settings, CancellationToken token = default);
+    Task<ApiResult<ServerSettingsWriteResult>> SetServerSettings(ServerSettings settings, CancellationToken token = default);
 
     /// <summary>
     /// Stops the server, so that whoever runs it - Docker with <c>restart: always</c>, a service - starts it again

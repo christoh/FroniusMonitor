@@ -1,5 +1,14 @@
 namespace De.Hochstaetter.HomeAutomationServer.Services.Modbus;
 
+/// <summary>
+/// The server's own Modbus TCP server: every power meter the collectors publish is a SunSpec meter on it, at the
+/// Modbus address its mapping gives it.
+/// </summary>
+/// <remarks>
+/// It starts again when its settings change - the address it listens on, or the mappings. The units are added as
+/// their meters are next published rather than when the server starts (<see cref="units"/>), so after a restart
+/// each meter is back with its next update, at the address the mappings give it now.
+/// </remarks>
 public class ModbusServerService(
     SettingsChangeTracker tracker,
     ILogger<ModbusServerService> logger,
@@ -7,7 +16,16 @@ public class ModbusServerService(
     IOptionsMonitor<ModbusServerServiceParameters> options
 ) : IHomeAutomationRunner
 {
+    /// <summary>
+    /// The Modbus addresses the running <see cref="server"/> has a unit for. Asked instead of
+    /// <see cref="DeviceAction.Add"/>: a meter is added to the collectors once, but this server may have started
+    /// again since - on other settings - and then has no unit for it, although all it will hear of the meter
+    /// from now on is <see cref="DeviceAction.Change"/>. Touched only under the lock of <see cref="server"/>.
+    /// </summary>
+    private readonly HashSet<byte> units = [];
+
     private ModbusTcpServer? server;
+    private SettingsReaction<ModbusServerServiceParameters>? settingsReaction;
     private ushort maxAddress; //TODO: must be per device
 
     private ModbusServerServiceParameters Parameters => options.CurrentValue ?? throw new ArgumentNullException(nameof(options), @$"{nameof(options)} are not configured");
@@ -16,6 +34,7 @@ public class ModbusServerService(
     public async Task StartAsync(CancellationToken token = default)
     {
         await StopAsync(token).ConfigureAwait(false);
+        settingsReaction ??= options.RestartOnChange(this, tracker, logger);
 
         await Task.Run(() =>
         {
@@ -65,8 +84,19 @@ public class ModbusServerService(
     public Task StopAsync(CancellationToken token = default) => Task.Run(() =>
     {
         dataControlService.DeviceUpdate -= OnDeviceUpdate;
-        server?.Dispose();
-        server = null;
+
+        if (server is { } stopped)
+        {
+            // Under the lock the updates write under, so that none of them is in the middle of the registers
+            // while they are taken away.
+            lock (stopped.Lock)
+            {
+                units.Clear();
+                server = null;
+            }
+
+            stopped.Dispose();
+        }
     }, token);
 
     //TODO: Extend to handle 3 phase power meters and probably other devices
@@ -108,9 +138,10 @@ public class ModbusServerService(
                         }
                     }
 
+                    // Into the list of the settings themselves, which is what Mappings is: the mapping is in
+                    // the file from the next time it is saved, and in the settings dialog at once.
                     mapping = new() { ModbusAddress = modbusAddress, Phase = 1, SerialNumber = meter.SerialNumber };
                     Parameters.Mappings.Add(mapping);
-                    tracker.NotifySettingsChanged(options);
                     logger.LogInformation("Auto mapped {DisplayName} ({SerialNumber}) to modbus address {ModbusAddress}", meter.DisplayName, meter.SerialNumber, mapping.ModbusAddress);
                 }
 
@@ -136,35 +167,66 @@ public class ModbusServerService(
 
     private void UpdateSunSpecMeter(SunSpecMeter meter, ModbusMapping mapping, DeviceAction deviceAction)
     {
-        if (server == null)
+        if (server is not { } running)
         {
             return;
         }
 
-        lock (server.Lock)
+        lock (running.Lock)
         {
-            if (deviceAction == DeviceAction.Delete)
+            if (PrepareUnit(running, meter, mapping, deviceAction))
             {
-                logger.LogInformation("Removing power meter {DisplayName} at modbus address {ModbusAddress}", meter.DisplayName, mapping.ModbusAddress);
-                server.RemoveUnit(mapping.ModbusAddress);
-                return;
+                WriteModbus(running, mapping, meter.Models.ToArray());
+            }
+        }
+    }
+
+    /// <summary>
+    /// Sees to it that <paramref name="running"/> has a unit for <paramref name="mapping"/> where the meter is
+    /// there, and none where it has gone. Whoever calls this holds the lock of <paramref name="running"/>.
+    /// </summary>
+    /// <returns>Whether there is a unit to write the meter to.</returns>
+    private bool PrepareUnit(ModbusTcpServer running, IHaveDisplayName meter, ModbusMapping mapping, DeviceAction deviceAction)
+    {
+        // Stopped while this update was waiting for the lock.
+        if (!ReferenceEquals(server, running))
+        {
+            return false;
+        }
+
+        if (deviceAction == DeviceAction.Delete)
+        {
+            if (units.Remove(mapping.ModbusAddress))
+            {
+                if (logger.IsEnabled(LogLevel.Information))
+                {
+                    logger.LogInformation("Removing power meter {DisplayName} at modbus address {ModbusAddress}", meter.DisplayName, mapping.ModbusAddress);
+                }
+
+                running.RemoveUnit(mapping.ModbusAddress);
             }
 
-            if (deviceAction == DeviceAction.Add)
+            return false;
+        }
+
+        if (units.Add(mapping.ModbusAddress))
+        {
+            if (logger.IsEnabled(LogLevel.Information))
             {
                 logger.LogInformation("Adding power meter {DisplayName} at modbus address {ModbusAddress}", meter.DisplayName, mapping.ModbusAddress);
-                server.AddUnit(mapping.ModbusAddress);
             }
 
-            WriteModbus(mapping, meter.Models.ToArray());
+            running.AddUnit(mapping.ModbusAddress);
         }
+
+        return true;
     }
 
     private void UpdateMeter1P(IPowerMeter1P meter, ModbusMapping mapping, DeviceAction deviceAction)
     {
-        if (server == null)
+        if (server is not { } running)
         {
-            throw new InvalidOperationException("Server not started");
+            return;
         }
 
         var sunSpecCommonBlock = new SunSpecCommonBlock(0)
@@ -210,33 +272,18 @@ public class ModbusServerService(
         //        break;
         //}
 
-        lock (server.Lock)
+        lock (running.Lock)
         {
-            if (deviceAction == DeviceAction.Delete)
+            if (PrepareUnit(running, meter, mapping, deviceAction))
             {
-                logger.LogInformation("Removing power meter {DisplayName} at modbus address {ModbusAddress}", meter.DisplayName, mapping.ModbusAddress);
-                server.RemoveUnit(mapping.ModbusAddress);
-                return;
+                WriteModbus(running, mapping, sunSpecCommonBlock, sunSpecMeter);
             }
-
-            if (deviceAction == DeviceAction.Add)
-            {
-                logger.LogInformation("Adding power meter {DisplayName} at modbus address {ModbusAddress}", meter.DisplayName, mapping.ModbusAddress);
-                server.AddUnit(mapping.ModbusAddress);
-            }
-
-            WriteModbus(mapping, sunSpecCommonBlock, sunSpecMeter);
         }
     }
 
-    private unsafe void WriteModbus(ModbusMapping mapping, params SunSpecModelBase[] models)
+    private unsafe void WriteModbus(ModbusTcpServer running, ModbusMapping mapping, params SunSpecModelBase[] models)
     {
-        if (server == null)
-        {
-            return;
-        }
-
-        var registers = server.GetHoldingRegisters(mapping.ModbusAddress);
+        var registers = running.GetHoldingRegisters(mapping.ModbusAddress);
         registers.WriteString(40000, 2, "SunS");
         ushort absoluteRegister = 40002;
 
@@ -263,6 +310,8 @@ public class ModbusServerService(
     {
         if (disposing)
         {
+            settingsReaction?.Dispose();
+
             try
             {
                 StopAsync().GetAwaiter().GetResult();

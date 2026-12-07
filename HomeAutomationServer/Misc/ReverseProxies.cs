@@ -16,6 +16,48 @@ namespace De.Hochstaetter.HomeAutomationServer.Misc;
 public static class ReverseProxies
 {
     /// <summary>
+    /// <c>UseForwardedHeaders</c> for the proxies in <see cref="WebServerSettings.TrustedProxies"/>, which may change
+    /// while the server runs: the middleware is built again whenever the <see cref="WebServerSettings"/> options
+    /// are, and the requests after that go through the new one.
+    /// </summary>
+    /// <remarks>
+    /// Built again rather than given other lists: <see cref="ForwardedHeadersMiddleware"/> reads its
+    /// <see cref="ForwardedHeadersOptions"/> on every request without a lock, so the lists of the one in use must
+    /// not change under it. Swapping the whole middleware is one reference written.
+    /// </remarks>
+    public static IApplicationBuilder UseReverseProxyHeaders(this IApplicationBuilder app)
+    {
+        var settings = app.ApplicationServices.GetRequiredService<IOptionsMonitor<WebServerSettings>>();
+        var loggerFactory = app.ApplicationServices.GetRequiredService<ILoggerFactory>();
+        var logger = loggerFactory.CreateLogger(typeof(ReverseProxies));
+
+        return app.Use(next =>
+        {
+            var current = Create(settings.CurrentValue);
+
+            settings.OnChange(changed =>
+            {
+                try
+                {
+                    Volatile.Write(ref current, Create(changed));
+                }
+                catch (Exception ex)
+                {
+                    // An OnChange listener has nobody to throw to; the proxies trusted so far stay trusted.
+                    if (logger.IsEnabled(LogLevel.Error))
+                    {
+                        logger.LogError(ex, "The trusted reverse proxies could not be changed");
+                    }
+                }
+            });
+
+            return context => Volatile.Read(ref current).Invoke(context);
+
+            ForwardedHeadersMiddleware Create(WebServerSettings webServer) => new(next, loggerFactory, Options.Create(CreateOptions(webServer.TrustedProxies, logger)));
+        });
+    }
+
+    /// <summary>
     /// The options for <c>UseForwardedHeaders</c>: <c>X-Forwarded-For</c> and <c>X-Forwarded-Proto</c> from the
     /// trusted proxies, one hop deep - the proxy's own entry, the one it appends with
     /// <c>$proxy_add_x_forwarded_for</c>. Entries that are neither an address nor a network are logged and left out.

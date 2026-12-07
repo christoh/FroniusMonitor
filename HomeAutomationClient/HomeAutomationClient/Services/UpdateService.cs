@@ -64,6 +64,11 @@ internal partial class UpdateService(IWebClientService webClient, IVisibilitySer
 
     public event EventHandler<SolarWebFirmwareStatus>? SolarWebFirmwareStatusChanged;
 
+    [ObservableProperty]
+    public partial ServerStatus? ServerStatus { get; set; }
+
+    public event EventHandler<ServerStatus>? ServerStatusChanged;
+
     public IEnumerable<IKeyedDevice> DetailDevices
     {
         get
@@ -172,6 +177,7 @@ internal partial class UpdateService(IWebClientService webClient, IVisibilitySer
         hubConnection.On<string, ToshibaHvacMappingDevice>(nameof(ToshibaHvacMappingDevice), OnToshibaHvacUpdate);
         hubConnection.On<string, EnergyChartData>(nameof(EnergyChartData), OnEnergyChartData);
         hubConnection.On<string, SolarWebFirmwareStatus>(nameof(SolarWebFirmwareStatus), OnSolarWebFirmwareStatus);
+        hubConnection.On<string, ServerStatus>(nameof(ServerStatus), OnServerStatus);
 
         // An automatic reconnect has a gap before it like any other, and the devices below were updated in it.
         hubConnection.Reconnected += OnReconnected;
@@ -300,6 +306,7 @@ internal partial class UpdateService(IWebClientService webClient, IVisibilitySer
         SitePvPeakPower = 0;
         EnergyChartData = null;
         SolarWebFirmwareStatus = null;
+        ServerStatus = null;
     }
 
     /// <summary>
@@ -356,6 +363,27 @@ internal partial class UpdateService(IWebClientService webClient, IVisibilitySer
         catch (Exception ex)
         {
             logger.LogError(ex, "Updating the Solar.web firmware status failed.");
+        }
+    }
+
+    /// <summary>
+    /// The server sends its status to every connection it greets and again whenever the status changes, so there is
+    /// nothing to fetch: a server that has restarted greets the reconnecting client with a status that has nothing
+    /// waiting, and the hint goes away.
+    /// </summary>
+    private void OnServerStatus(string id, ServerStatus status)
+    {
+        try
+        {
+            ServerStatus = status;
+            ServerStatusChanged?.Invoke(this, status);
+        }
+        catch (Exception ex)
+        {
+            if (logger.IsEnabled(LogLevel.Error))
+            {
+                logger.LogError(ex, "Updating the server status failed.");
+            }
         }
     }
 

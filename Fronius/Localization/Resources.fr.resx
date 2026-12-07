@@ -1951,6 +1951,24 @@
   <data name="ServerRestarting" xml:space="preserve">
     <value>Le serveur s&apos;arrête. Il reviendra quand son hôte l&apos;aura redémarré ; tu devras alors te reconnecter.</value>
   </data>
+  <data name="ServerSettingsSections_ModbusServer" xml:space="preserve">
+    <value>Serveur Modbus</value>
+  </data>
+  <data name="ServerSettingsSections_WebServerUrls" xml:space="preserve">
+    <value>URL du serveur web</value>
+  </data>
+  <data name="ServerSettingsSections_TrustedProxies" xml:space="preserve">
+    <value>Proxys de confiance</value>
+  </data>
+  <data name="ServerSettingsStillBeingApplied" xml:space="preserve">
+    <value>N&apos;a pas fini de redémarrer après {0:N0} secondes. Le journal du serveur indique ce qu&apos;il en est advenu.</value>
+  </data>
+  <data name="ServerRestartRequired" xml:space="preserve">
+    <value>Le serveur doit être redémarré pour que des paramètres enregistrés prennent effet : {0}</value>
+  </data>
+  <data name="ServerSettingsNotTakenUp" xml:space="preserve">
+    <value>Les paramètres ont été enregistrés, mais le serveur en marche n&apos;a pas pu tous les appliquer. Ce qui a échoué reste arrêté jusqu&apos;à ce que les paramètres soient corrigés ou que le serveur redémarre :</value>
+  </data>
   <data name="ServerSettingsInvalidRefreshRate" xml:space="preserve">
     <value>Les intervalles d&apos;interrogation doivent être supérieurs à zéro</value>
   </data>
@@ -1967,7 +1985,7 @@
     <value>Alerte si injoignable (min)</value>
   </data>
   <data name="RestartServerQuestion" xml:space="preserve">
-    <value>Les paramètres ont été enregistrés. Ils ne prennent effet qu&apos;au redémarrage du serveur. Arrêter le serveur maintenant pour que son hôte (Docker, un service) le redémarre ? Si rien ne le redémarre, il reste arrêté.</value>
+    <value>Les paramètres indiqués ci-dessous ne prennent effet qu&apos;au redémarrage du serveur. Tout le reste est déjà en vigueur. Arrêter le serveur maintenant pour que son hôte (Docker, un service) le redémarre ? Si rien ne le redémarre, il reste arrêté.</value>
   </data>
   <data name="Ipv4Watchdog" xml:space="preserve">
     <value>Surveillance IPv4</value>

@@ -15,6 +15,7 @@ paths:
   - HomeAutomationClient/HomeAutomationClient/Views/Dialogs/Gen24InverterSettingsView.axaml
   - HomeAutomationClient/HomeAutomationClient/Views/Dialogs/Gen24MpptView.axaml
   - HomeAutomationClient/HomeAutomationClient/ViewModels/Dialogs/WattPilotSettingsDialogViewModel.cs
+  - HomeAutomationClient/HomeAutomationClient/ViewModels/Dialogs/ServerRestart.cs
   - HomeAutomationClient/HomeAutomationClient/ViewModels/Dialogs/WattPilotSettingsViewModel.cs
   - HomeAutomationClient/HomeAutomationClient/ViewModels/Dialogs/NumberField.cs
   - HomeAutomationClient/HomeAutomationClient/Views/Dialogs/WattPilotSettingsDialogView.axaml
@@ -772,31 +773,32 @@ Since 2026-11-28 the Settings menu also carries the server itself (`SettingsMenu
   account). Until 2026-11-28 it was kept whatever account the dialog wrote, and because the service uses a stored
   session without logging in, and Toshiba's last for months, the server would have shown a new account the old
   one's air conditioners after the restart. The Azure device id stays regardless: it names the installation.
-  The same rule guards `ToshibaHvacSessionStore`: until the restart the collector logs in with the connection it
-  was started with, so a login after the dialog wrote another account - or switched the section off - is the old
-  account's, and the store does not put it into the file (nor, any more, a Toshiba section back into it). It asks
-  the collector's `IOptionsMonitor` for that connection, which built its value when the collector started; an
-  `IOptions` of its own would build one from the new section and see no difference. `ToshibaHvacSessionStoreTests`.
-- **Saving changes nothing until the server starts again.** Almost everything in the file is read once in
-  `Program` while the host is built, so Apply ends by offering the restart: `POST api/Settings/restart` answers,
-  then stops the application a second later, and whoever runs it - Docker with `restart: always`, a service -
-  starts it on the new file. Where nothing restarts it, the offer is a shutdown, and the dialog says so before it
-  makes it. The process then ends with `Program.RestartExitCode` (75, `EX_TEMPFAIL`) instead of 0: the
-  controller sets `Environment.ExitCode` and `Main` returns it. With 0, a supervisor that only restarts what
-  failed - systemd's `Restart=on-failure`, Docker's `restart: on-failure` - took the restart for a server meant
-  to stop.
-- **That only holds because `ServerSettingsMapper.ApplyTo` never writes into a section, it replaces it.** The
-  running services hold the section objects they were started with: `UserList.Authentication` *is*
-  `Settings.Authentication` (`Program` hands over the reference), and the authentication reads it on every
-  request; the Toshiba collector's `Connection` *is* `Settings.ToshibaHvac` and logs in again with it. Until
-  2026-11-28 the mapper wrote into both, so Basic/cookie authentication and the token lifetime changed at once,
-  the guest account (copied into `UserList` as a `bool`) only after the restart, and the Toshiba credentials at
-  the next login - and with the restart declined, the server ran on half of each file. Now every section is a new
-  object; the Toshiba one takes over the Azure device id of the old one, and its session for the same account.
-  Measured by
-  `ServerSettingsTests.A_write_leaves_the_sections_the_running_server_holds_as_they_were`. Nothing calls
-  `SettingsChangeTracker.NotifySettingsChanged`, so the options are built once and never see the new objects;
-  if that ever changes, this bullet has to be looked at again.
+  The same rule guards `ToshibaHvacSessionStore`: the collector starts again on a changed account a moment after
+  the write, but a login that was under way is the old account's and may finish in between, so the store does not
+  put it into the file (nor a Toshiba section back into it). It asks the collector's `IOptionsMonitor` for that
+  connection, whose value is built again only when the collector is told to start again. `ToshibaHvacSessionStoreTests`.
+- **Saving takes effect while the server runs (since 2026-12-07); only the listen addresses wait for a restart.**
+  The whole mechanism is in [[ServerSettings.LiveReload]]. For the dialog it means: `PUT api/Settings` answers a
+  `ServerSettingsWriteResult` (it used to answer `true`) - `Changed`, `RestartRequired` and `Failures`, all in
+  `ServerSettingsSections` flags - and Apply acts on it. Failures (a service that could not start on its new
+  settings, a Modbus port that is taken) are listed in a message box and **the dialog stays open** so they can be
+  corrected; a restart is offered only when `RestartRequired` is not empty, naming the sections; otherwise Apply
+  just closes. Client and server have to be updated together: an old client reads the new answer as a failed
+  `bool`.
+- **The restart question is one method, `ServerRestart.AskAndRestart`**, called by the dialog and by the hint of
+  the main view (`MainViewModel.RestartServerCommand`). `ServerRestart.Describe` names the sections by the
+  captions of the dialog's tabs and group boxes, so what a message lists can be found again in the dialog.
+  `POST api/Settings/restart` answers, then stops the application a second later, and whoever runs it - Docker
+  with `restart: always`, a service - starts it on the new file. Where nothing restarts it, the offer is a
+  shutdown, and the question says so. Exit code 75: see [[ServerExitCodes.LifeCycle]].
+- **`ServerSettingsMapper.ApplyTo` never writes into a section, it replaces it.** The running services hold the
+  section objects their options were built with, and a request or a polling round that is under way must see
+  either all of the old values or all of the new ones. Until 2026-11-28 the mapper wrote into `Authentication`
+  and `ToshibaHvac`, and the server ran on half of each file. Now every section is a new object; the Toshiba one
+  takes over the Azure device id of the old one, and its session for the same account. Measured by
+  `ServerSettingsTests.A_write_leaves_the_sections_the_running_server_holds_as_they_were`. The options see the
+  new objects when `SettingsChangeTracker` has them built again, which is what `ServerSettingsService.WriteAsync`
+  does after the save.
 - **A write the server refuses changes nothing.** `ServerSettingsMapper.Validate` asks what can be asked without
   starting the server (the Modbus listen address parses, the polling intervals are longer than zero, a mapping's
   phase is 1 to 3, a listen URL is one Kestrel can take - wildcard hosts included, which no `Uri` parses) and the
@@ -811,9 +813,10 @@ Since 2026-11-28 the Settings menu also carries the server itself (`SettingsMenu
   used to log the localized text.
 - **The validation cannot catch everything that locks the server out, so a write keeps the file it replaces.**
   A listen URL the Docker port mapping does not forward, `https` without a certificate, a Modbus address that is
-  not the machine's or a port that is taken all pass, and after the restart the server is either unreachable or
+  not the machine's all pass (a Modbus port that is taken is reported by the write itself now, as a failure of
+  that section), and after the restart the server is either unreachable or
   dies at start - `restart: always` then restarts it into the same failure, and the dialog can no longer reach it
-  to undo the write. So `SettingsController.SetSettings` calls `Settings.BackUp` after the validation and before
+  to undo the write. So `SettingsController.SetSettings` calls `Settings.BackUpAsync` after the validation and before
   the write: the file on disk is copied to `Settings.xml.bak`, next to it where a file may be created there,
   otherwise into `SqliteStoreBase.HistoryDirectory`. In the Docker image it is always the latter - only
   `Settings.xml` itself is mounted into `/app`, which belongs to root, and the server runs as `app` - and that is

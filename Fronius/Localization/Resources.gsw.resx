@@ -1983,6 +1983,24 @@
   <data name="ServerRestarting" xml:space="preserve">
     <value>De Server wird beendet. Er isch wider da, sobald en sis System nöi gstartet hät; denn muesch Di nöi aamälde.</value>
   </data>
+  <data name="ServerSettingsSections_ModbusServer" xml:space="preserve">
+    <value>Modbus-Server</value>
+  </data>
+  <data name="ServerSettingsSections_WebServerUrls" xml:space="preserve">
+    <value>URLs vom Webserver</value>
+  </data>
+  <data name="ServerSettingsSections_TrustedProxies" xml:space="preserve">
+    <value>Vertroueswürdige Proxys</value>
+  </data>
+  <data name="ServerSettingsStillBeingApplied" xml:space="preserve">
+    <value>Isch nach {0:N0} Sekunde no nöd wider gstartet. Was drus worde isch, staht im Log vom Server.</value>
+  </data>
+  <data name="ServerRestartRequired" xml:space="preserve">
+    <value>De Server mues nöi gstartet wärde, demit gspichereti Iistellige würked: {0}</value>
+  </data>
+  <data name="ServerSettingsNotTakenUp" xml:space="preserve">
+    <value>D Iistellige sind gspicheret, aber de laufend Server hät nöd alli chöne übernäh. Was fählgschlage isch, blibt aaghalte, bis d Iistellige korrigiert sind oder de Server nöi startet:</value>
+  </data>
   <data name="ServerSettingsInvalidRefreshRate" xml:space="preserve">
     <value>D Abfraginterväll müend grösser als null si</value>
   </data>
@@ -1999,7 +2017,7 @@
     <value>Warnig bi Niderrichbarkeit (min)</value>
   </data>
   <data name="RestartServerQuestion" xml:space="preserve">
-    <value>D Iistellige sind gspicheret. Si würke erst, wenn de Server nöi startet. Soll de Server jetzt beendet wärde, demit en sis System (Docker, en Dienscht) nöi startet? Startet en nüüt nöi, blibt er beendet.</value>
+    <value>D Iistellige da une würke erst, wenn de Server nöi startet. Alles andere gilt scho. Soll de Server jetzt beendet wärde, demit en sis System (Docker, en Dienscht) nöi startet? Startet en nüüt nöi, blibt er beendet.</value>
   </data>
   <data name="Ipv4Watchdog" xml:space="preserve">
     <value>IPv4-Wächter</value>

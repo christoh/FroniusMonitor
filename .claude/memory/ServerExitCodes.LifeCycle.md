@@ -19,15 +19,17 @@ The process exits `0` when `Main` reaches `app.RunAsync()` and the host stays al
 
 ## Restart for new settings
 
-`POST api/Settings/restart` (`SettingsController.Restart`, Administrator only) is how the client's server settings
-dialog makes saved settings count: it sets `Environment.ExitCode` to **`Program.RestartExitCode`, 75**, and stops
+`POST api/Settings/restart` (`SettingsController.Restart`, Administrator only) is how the client makes the saved
+settings count that a running server cannot take up - since 2026-12-07 only the addresses Kestrel listens on, see
+`ServerSettings.LiveReload.md`; everything else is in effect when the write is answered. It sets `Environment.ExitCode` to **`Program.RestartExitCode`, 75**, and stops
 the application a second after it has answered. `Main` returns that code. Whoever runs the server is expected to
 start it again - Docker with `restart: always` does.
 
 Not `0` on purpose (since 2026-11-28): a supervisor that only restarts what failed - systemd's
 `Restart=on-failure`, Docker's `restart: on-failure` - takes `0` for a server that was meant to stop, and the
 "restart" would have been a shutdown there. 75 is `EX_TEMPFAIL` of `sysexits.h`, a temporary failure to be retried.
-Where nothing restarts the process at all, it is a shutdown whatever the code; the dialog says so before it asks.
+Where nothing restarts the process at all, it is a shutdown whatever the code; the question says so
+(`ServerRestart.AskAndRestart`, asked by the dialog and by the restart hint of the main view).
 
 ## Settings load failures
 

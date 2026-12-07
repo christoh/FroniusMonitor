@@ -221,9 +221,9 @@ public sealed class WebClientService : IWebClientService
         return GetResult<ServerSettings>("Settings", token);
     }
 
-    public Task<ApiResult<bool>> SetServerSettings(ServerSettings settings, CancellationToken token = default)
+    public Task<ApiResult<ServerSettingsWriteResult>> SetServerSettings(ServerSettings settings, CancellationToken token = default)
     {
-        return PutResult<bool, ServerSettings>("Settings", settings, token);
+        return PutResult<ServerSettingsWriteResult, ServerSettings>("Settings", settings, token);
     }
 
     public Task<ApiResult<bool>> RestartServer(CancellationToken token = default)

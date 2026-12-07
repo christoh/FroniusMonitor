@@ -7,8 +7,6 @@ public enum DeviceAction : byte
 
 public record DeviceUpdateEventArgs(string Id, ManagedDevice Device, DeviceAction DeviceAction);
 
-public record SettingsChangedEventArgs(object? Parameters);
-
 public record NewWattPilotFirmwareEventArgs(string CurrentFirmware, string NewFirmware, string Name, string SerialNumber);
 
 public record WattPilotServiceStoppedEventArgs(WattPilot? WattPilot, WebConnection? WebConnection);

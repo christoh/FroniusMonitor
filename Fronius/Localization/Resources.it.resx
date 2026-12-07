@@ -1996,7 +1996,7 @@
     <value>Riavvia il server</value>
   </data>
   <data name="RestartServerQuestion" xml:space="preserve">
-    <value>Le impostazioni sono state salvate. Avranno effetto solo al riavvio del server. Arrestare ora il server in modo che il suo host (Docker, un servizio) lo riavvii? Se nulla lo riavvia, resta arrestato.</value>
+    <value>Le impostazioni elencate qui sotto avranno effetto solo al riavvio del server. Tutto il resto è già in vigore. Arrestare ora il server in modo che il suo host (Docker, un servizio) lo riavvii? Se nulla lo riavvia, resta arrestato.</value>
   </data>
   <data name="EnableGuestAccount" xml:space="preserve">
     <value>Attiva l&apos;account ospite integrato</value>
@@ -2042,6 +2042,24 @@
   </data>
   <data name="ServerRestarting" xml:space="preserve">
     <value>Il server si sta arrestando. Tornerà quando il suo host lo avrà riavviato; dovrai accedere di nuovo.</value>
+  </data>
+  <data name="ServerSettingsSections_ModbusServer" xml:space="preserve">
+    <value>Server Modbus</value>
+  </data>
+  <data name="ServerSettingsSections_WebServerUrls" xml:space="preserve">
+    <value>URL del server web</value>
+  </data>
+  <data name="ServerSettingsSections_TrustedProxies" xml:space="preserve">
+    <value>Proxy attendibili</value>
+  </data>
+  <data name="ServerSettingsStillBeingApplied" xml:space="preserve">
+    <value>Non ha finito di riavviarsi dopo {0:N0} secondi. Il log del server dice che cosa ne è stato.</value>
+  </data>
+  <data name="ServerRestartRequired" xml:space="preserve">
+    <value>Il server deve essere riavviato perché le impostazioni salvate abbiano effetto: {0}</value>
+  </data>
+  <data name="ServerSettingsNotTakenUp" xml:space="preserve">
+    <value>Le impostazioni sono state salvate, ma il server in esecuzione non ha potuto applicarle tutte. Ciò che non è riuscito resta fermo finché le impostazioni non vengono corrette o il server non si riavvia:</value>
   </data>
   <data name="MappingRefresh" xml:space="preserve">
     <value>Aggiornamento dell&apos;elenco dei dispositivi (minuti)</value>

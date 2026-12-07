@@ -237,9 +237,11 @@ does not show it to an administrator - there is nothing to administer about it, 
 **`Settings.EnableGuestAccount` switches it off**, and it is written to `Settings.xml` whichever way it is set -
 no `[DefaultValue]` - so that a server's answer to "can anyone log in here" is in the file rather than implied by
 an element nobody knew to look for. It defaults to `true`, which is what a file written before the setting existed
-reads as, so an upgrade changes nothing. `Program.cs` copies it into `UserList.EnableGuestAccount` while it
-configures the options: unlike `Users` that is a copy and not a live reference, so switching the account takes a
-restart. `Program.LogGuestAccount` says at startup which way it went.
+reads as, so an upgrade changes nothing. `Program.cs` builds `UserList` from the settings
+(`ConfigureFromSettings<UserList>(ServerSettingsSections.Authentication, …)`), and since 2026-12-07 it is built
+again when the settings dialog changes the guest account or `Settings.Authentication` while the server runs - no
+restart; everybody reads it through `IOptionsMonitor<UserList>.CurrentValue`. `Users` is the very set the settings
+own in every instance. `Program.LogGuestAccount` says at startup which way it went, and again after such a change.
 
 While the account is on the name `guest` is **reserved**: `Find` answers with the built-in one, and a user of that
 name in `Settings.xml` is hidden and can never log in, which is what that startup warning is about. While it is

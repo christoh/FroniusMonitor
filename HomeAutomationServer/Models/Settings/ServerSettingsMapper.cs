@@ -1,3 +1,6 @@
+using System.Reflection;
+using System.Text.Json;
+
 namespace De.Hochstaetter.HomeAutomationServer.Models.Settings;
 
 /// <summary>
@@ -81,12 +84,13 @@ public static class ServerSettingsMapper
     /// a section of it. Every section is a new object, its lists included.
     /// </summary>
     /// <remarks>
-    /// The running services hold the sections they were started with: the authentication reads
+    /// The running services hold the sections their options were last built from: the authentication reads
     /// <see cref="Settings.Authentication"/> on every request through <c>UserList</c>, and the Toshiba collector
     /// logs in again with the very <see cref="Settings.ToshibaHvac"/> it was given. A value written into one of those
-    /// would take effect at once - half of the file before the restart that Apply offers, and the rest after it, or
-    /// not at all where the user declines the restart. Given new objects, the running server keeps what it was
-    /// started with until it starts again, every part of it alike.
+    /// would take effect at once, field by field, while a request or a login is reading it. Given new objects, a
+    /// service keeps what it runs on until <see cref="SettingsChangeTracker"/> tells its options that they have
+    /// changed, and then takes up the whole section at once - which is what <c>ServerSettingsService</c> does right
+    /// after this.
     /// </remarks>
     /// <exception cref="ServerSettingsRefusedException">A value the server cannot run with. Nothing has been changed then.</exception>
     public static void ApplyTo(Settings settings, ServerSettings dto)
@@ -157,6 +161,46 @@ public static class ServerSettingsMapper
             }, watchdog)
             : null;
     }
+
+    /// <summary>
+    /// Which part of the settings each property of <see cref="ServerSettings"/> belongs to: the services that run on
+    /// that part start again when the property changes. A property added to <see cref="ServerSettings"/> is added
+    /// here, or <see cref="ChangedSections"/> has nothing to answer for it - <c>ServerSettingsTests</c> fails then.
+    /// </summary>
+    internal static readonly IReadOnlyDictionary<string, ServerSettingsSections> SectionOf = new Dictionary<string, ServerSettingsSections>
+    {
+        [nameof(ServerSettings.ServerIpAddress)] = ServerSettingsSections.ModbusServer,
+        [nameof(ServerSettings.ServerPort)] = ServerSettingsSections.ModbusServer,
+        [nameof(ServerSettings.ModbusMappings)] = ServerSettingsSections.ModbusServer,
+        [nameof(ServerSettings.FritzBoxConnections)] = ServerSettingsSections.FritzBox,
+        [nameof(ServerSettings.WattPilotConnections)] = ServerSettingsSections.WattPilot,
+        [nameof(ServerSettings.Gen24Connections)] = ServerSettingsSections.Gen24,
+        [nameof(ServerSettings.Gen24DataCollector)] = ServerSettingsSections.Gen24,
+        [nameof(ServerSettings.SunSpecClients)] = ServerSettingsSections.SunSpec,
+        [nameof(ServerSettings.EnableGuestAccount)] = ServerSettingsSections.Authentication,
+        [nameof(ServerSettings.Authentication)] = ServerSettingsSections.Authentication,
+        [nameof(ServerSettings.WebServerUrls)] = ServerSettingsSections.WebServerUrls,
+        [nameof(ServerSettings.TrustedProxies)] = ServerSettingsSections.TrustedProxies,
+        [nameof(ServerSettings.ToshibaHvac)] = ServerSettingsSections.ToshibaHvac,
+        [nameof(ServerSettings.EnergyData)] = ServerSettingsSections.EnergyData,
+        [nameof(ServerSettings.SolarWeb)] = ServerSettingsSections.SolarWeb,
+        [nameof(ServerSettings.Ipv4Watchdog)] = ServerSettingsSections.Ipv4Watchdog,
+    };
+
+    private static readonly PropertyInfo[] properties = typeof(ServerSettings).GetProperties(BindingFlags.Public | BindingFlags.Instance);
+
+    /// <summary>
+    /// The parts in which <paramref name="after"/> says something else than <paramref name="before"/>, by value: the
+    /// dialog writes the whole file on every Apply, and only what really differs is worth restarting a service for.
+    /// </summary>
+    /// <remarks>
+    /// Compared as the JSON the two would travel as. <see cref="ServerSettings"/> is nothing but setup - the state
+    /// the server keeps in the same file, the Toshiba session above all, is not in it - so a difference here is a
+    /// difference somebody asked for.
+    /// </remarks>
+    public static ServerSettingsSections ChangedSections(ServerSettings before, ServerSettings after) => properties
+        .Where(property => JsonSerializer.Serialize(property.GetValue(before), property.PropertyType) != JsonSerializer.Serialize(property.GetValue(after), property.PropertyType))
+        .Aggregate(ServerSettingsSections.None, (changed, property) => changed | SectionOf[property.Name]);
 
     /// <summary>
     /// Whether the server can run with <paramref name="dto"/>, as far as that can be told without starting it.

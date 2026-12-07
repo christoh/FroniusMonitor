@@ -44,13 +44,19 @@ Consequences that are easy to forget:
 
 ## `X-Forwarded-For` / `X-Forwarded-Proto`: `ReverseProxies`
 
-`Program.cs` calls `UseForwardedHeaders(ReverseProxies.CreateOptions(...))` **first**, before compression, CORS and
+`Program.cs` calls `app.UseReverseProxyHeaders()` (`ReverseProxies`) **first**, before compression, CORS and
 authentication, so every `HttpContext.Connection.RemoteIpAddress` after it - 22 "from {Ip}" log lines in the
 controllers, the authentication and `BrowserTabSessions` - is the client's, and `Request.Scheme` is `https`.
 
 - Believed only from `WebServerSettings/TrustedProxies` in Settings.xml (`<Proxy>` entries, an address or a CIDR
   network), plus loopback, which ASP.NET trusts by default and `CreateOptions` leaves in. Anything else could put
   an `X-Forwarded-For` in its request and choose the address it is logged under.
+- **The trusted proxies are taken up while the server runs** (since 2026-12-07). The stock `UseForwardedHeaders`
+  takes its options once, when the pipeline is built, so `UseReverseProxyHeaders` holds a
+  `ForwardedHeadersMiddleware` of its own, built from `IOptionsMonitor<WebServerSettings>` by `CreateOptions`, and
+  builds another one on `OnChange`; a request in flight finishes on the one it started with. Only
+  `TrustedProxies` is in those options - `Urls` is read once for Kestrel and is the one setting that waits for a
+  restart. See `ServerSettings.LiveReload.md`.
 - One hop (`ForwardLimit` default 1): the last entry, which nginx appends with `$proxy_add_x_forwarded_for`. What
   the client itself sent in `X-Forwarded-For` stands before it and is ignored, so it cannot be spoofed through
   nginx either.

@@ -26,6 +26,10 @@ namespace De.Hochstaetter.HomeAutomationServer.Services.DataCollectors;
 /// sent through <see cref="IFritzBoxService.CommandSent"/> has the box read <see cref="CommandEchoDelay"/> after it
 /// rather than at the end of the interval.
 /// </para>
+/// <para>
+/// When the connections change while the server runs, the collector starts again: every box is given up, its
+/// devices withdrawn, and the boxes the settings name now are polled from scratch.
+/// </para>
 /// </remarks>
 public sealed class FritzBoxDataCollector : IHomeAutomationRunner, IAsyncDisposable
 {
@@ -39,24 +43,28 @@ public sealed class FritzBoxDataCollector : IHomeAutomationRunner, IAsyncDisposa
     private readonly IDataControlService dataControlService;
     private readonly IOptionsMonitor<FritzBoxDataCollectorParameters> options;
     private readonly Func<IFritzBoxService> createService;
+    private readonly SettingsChangeTracker? tracker;
     private readonly List<Box> boxes = [];
     private CancellationTokenSource? tokenSource;
+    private SettingsReaction<FritzBoxDataCollectorParameters>? settingsReaction;
 
-    public FritzBoxDataCollector(ILogger<FritzBoxDataCollector> logger, IDataControlService dataControlService, IOptionsMonitor<FritzBoxDataCollectorParameters> options)
-        : this(logger, dataControlService, options, IoC.Get<IFritzBoxService>) { }
+    public FritzBoxDataCollector(ILogger<FritzBoxDataCollector> logger, IDataControlService dataControlService, IOptionsMonitor<FritzBoxDataCollectorParameters> options, SettingsChangeTracker? tracker = null)
+        : this(logger, dataControlService, options, IoC.Get<IFritzBoxService>, tracker) { }
 
     internal FritzBoxDataCollector
     (
         ILogger<FritzBoxDataCollector> logger,
         IDataControlService dataControlService,
         IOptionsMonitor<FritzBoxDataCollectorParameters> options,
-        Func<IFritzBoxService> createService
+        Func<IFritzBoxService> createService,
+        SettingsChangeTracker? tracker = null
     )
     {
         this.logger = logger;
         this.dataControlService = dataControlService;
         this.options = options;
         this.createService = createService;
+        this.tracker = tracker;
     }
 
     /// <summary>How long after a command the box is read. Settable for the tests.</summary>
@@ -67,6 +75,7 @@ public sealed class FritzBoxDataCollector : IHomeAutomationRunner, IAsyncDisposa
     public async Task StartAsync(CancellationToken token = default)
     {
         await StopAsync(token).ConfigureAwait(false);
+        settingsReaction ??= options.RestartOnChange(this, tracker, logger);
         tokenSource = new CancellationTokenSource();
 
         foreach (var connection in Parameters.Connections ?? throw new InvalidOperationException("No FRITZ!Box connections are configured"))
@@ -107,6 +116,8 @@ public sealed class FritzBoxDataCollector : IHomeAutomationRunner, IAsyncDisposa
 
     public async ValueTask DisposeAsync()
     {
+        settingsReaction?.Dispose();
+
         try
         {
             await StopAsync().ConfigureAwait(false);
@@ -119,6 +130,8 @@ public sealed class FritzBoxDataCollector : IHomeAutomationRunner, IAsyncDisposa
 
     public void Dispose()
     {
+        settingsReaction?.Dispose();
+
         try
         {
             StopAsync().ConfigureAwait(false).GetAwaiter().GetResult();

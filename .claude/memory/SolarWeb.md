@@ -165,7 +165,9 @@ only submits the two forms (`HtmlForm`, a regex form reader - two pages did not 
 The `state` and the `solweb_browserid_<hash>` scope differ per round and are never composed. A wrong password
 brings the login form back with `authFailure=true`; the client throws `SolarWebLoginException` **after one attempt
 and never retries by itself**: Friendly Captcha is loaded on the page and a few rejections bring it up, after which
-nothing logs in until a human solves it. The service remembers the failure until the server is restarted.
+nothing logs in until a human solves it. The service remembers the failure until its settings change - a write of
+the server settings dialog that touches the Solar.web section starts the service again, see
+`ServerSettings.LiveReload.md` - or the server is restarted.
 
 One client, one cookie jar per server (singleton). `SolarWebLoginTests` drives the real client against a Kestrel
 host that plays Solar.web and the login at once - the chain, the form post, the code post-back, a rejected
@@ -252,7 +254,8 @@ rows that the replacement has deleted. `View` and `Interval` are SQL keywords, h
   with `Retry-After` for the block, 504 for the client's timeout (90 s), 502 for a login failure or any other
   refusal, 400 for a day chart of a view without one (`HasDayChart()`), 404 without the section.
 - **An HTML page that is neither the login form nor the code post-back is never a login failure.** It was, until
-  the production test of 2026-09-20 hit the maintenance page and the service refused everything until a restart.
+  the production test of 2026-09-20 hit the maintenance page and the service refused everything until a restart
+  (which was the only way out of a login failure then).
   Now such a page is logged as a warning with `HtmlForm.Summarize` (title plus the text without markup, 400
   characters) and thrown as `InvalidDataException` (transient) or, for the maintenance page, as unavailable. Only
   a rejected password (the login form coming back a second time) and a missing password are login failures.
@@ -271,8 +274,12 @@ nothing in the repo shows what a real answer of a lagging day looks like, so the
 here. The three changes of that day make the service robust against every way found in which a cached day could
 stay stale: a series padded to midnight (every series must be there), a chart that keeps failing (the tick goes
 on), a back-off that swallows the next tick (re-armed). What was not changed: a rejected login still blocks
-everything until a restart, by decision, and the cache is then served stale without an error - the log says
-`The Solar.web login failed and is not tried again until the server is restarted`. When a day stays incomplete
+everything until the Solar.web settings change or the server restarts, by decision, and the cache is then served
+stale without an error - the log says
+`The Solar.web login failed and is not tried again until the Solar.web settings change or the server is restarted`.
+**A start on another account drops the session** (`ISolarWebClient.ForgetSession`: the cookies are expired and the
+consumer devices forgotten; account = address, user name and password): the client is a singleton with one cookie
+jar, and the old account's cookies would go on showing its PV systems. `LiveServiceSettingsTests`. When a day stays incomplete
 again, read the server log for that line, for `Solar.web is left alone until`, and for the `, not complete yet`
 notes, before looking at the code.
 

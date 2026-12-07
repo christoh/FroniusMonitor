@@ -3,7 +3,8 @@ namespace De.Hochstaetter.HomeAutomationServer.Services.DataCollectors;
 public sealed class WattPilotDataCollector(
     ILogger<WattPilotDataCollector> logger,
     IOptionsMonitor<WattPilotParameters> options,
-    IDataControlService dataControlService
+    IDataControlService dataControlService,
+    SettingsChangeTracker? tracker = null
 ) : IHomeAutomationRunner, IWattPilotServices, IAsyncDisposable
 {
     private record ServiceState(WebConnection Connection)
@@ -13,6 +14,7 @@ public sealed class WattPilotDataCollector(
 
     private readonly ConcurrentDictionary<IWattPilotService, ServiceState> services = new ConcurrentDictionary<IWattPilotService, ServiceState>();
     private Timer? timer;
+    private SettingsReaction<WattPilotParameters>? settingsReaction;
 
 #pragma warning disable CA1816
     public void Dispose()
@@ -22,6 +24,7 @@ public sealed class WattPilotDataCollector(
 
     public async ValueTask DisposeAsync()
     {
+        settingsReaction?.Dispose();
         await StopAsync().ConfigureAwait(false);
         GC.SuppressFinalize(this);
     }
@@ -32,6 +35,7 @@ public sealed class WattPilotDataCollector(
     public async Task StartAsync(CancellationToken token = default)
     {
         await StopAsync(token).ConfigureAwait(false);
+        settingsReaction ??= options.RestartOnChange(this, tracker, logger);
         timer = new Timer(TimerElapsed, null, 15000, 15000);
 
         foreach (var connection in options.CurrentValue.Connections ?? [])
@@ -56,14 +60,24 @@ public sealed class WattPilotDataCollector(
         if (timer != null)
         {
             await timer.DisposeAsync();
+            timer = null;
         }
 
+        // Out of the list before it is stopped: the watchdog and OnLostConnection start whatever is in it again,
+        // and StartAsync runs again on other connections when the settings change. Left in, the chargers of the
+        // settings before would be connected again beside the ones of the settings now.
         foreach (var service in services.Keys)
         {
             service.OnUpdate -= OnUpdate;
             service.OnLostConnection -= OnLostConnection;
+            services.TryRemove(service, out _);
             await service.StopAsync().ConfigureAwait(false);
         }
+
+        // What was published of them, the charger and its update message alike, so that a charger the settings
+        // no longer name does not stay behind for every client that connects.
+        var devices = dataControlService.Entities.Where(e => e.Value.Device is WattPilot or WattPilotUpdate).Select(e => e.Key).ToList();
+        await dataControlService.RemoveAsync(devices, token).ConfigureAwait(false);
     }
 
     private void OnUpdate(object? sender, WattPilotUpdateEventArgs e)
@@ -76,12 +90,24 @@ public sealed class WattPilotDataCollector(
 
         try
         {
+            // A message that was on its way when the collector stopped: publishing it would bring back a charger
+            // that has just been withdrawn.
+            if (!services.TryGetValue(service, out var state))
+            {
+                return;
+            }
+
             var jsonMessage = e.JsonObject.ToJsonString();
-            logger.LogDebug("Wattpilot '{WattPilot}': {Token}", e.WattPilot.DisplayName, jsonMessage);
-            services[service].LastMessageReceived = DateTime.UtcNow;
+
+            if (logger.IsEnabled(LogLevel.Debug))
+            {
+                logger.LogDebug("Wattpilot '{WattPilot}': {Token}", e.WattPilot.DisplayName, jsonMessage);
+            }
+
+            state.LastMessageReceived = DateTime.UtcNow;
             var updateMessage = new WattPilotUpdate(e.WattPilot.SerialNumber ?? string.Empty, jsonMessage);
-            dataControlService.AddOrUpdate(((IHaveUniqueId)e.WattPilot).Id, new ManagedDevice(e.WattPilot, services[service].Connection, typeof(IWattPilotService), true));
-            dataControlService.AddOrUpdate(((IHaveUniqueId)updateMessage).Id, new ManagedDevice(updateMessage, services[service].Connection, typeof(IWattPilotService)));
+            dataControlService.AddOrUpdate(((IHaveUniqueId)e.WattPilot).Id, new ManagedDevice(e.WattPilot, state.Connection, typeof(IWattPilotService), true));
+            dataControlService.AddOrUpdate(((IHaveUniqueId)updateMessage).Id, new ManagedDevice(updateMessage, state.Connection, typeof(IWattPilotService)));
         }
         catch (Exception ex)
         {
@@ -93,12 +119,18 @@ public sealed class WattPilotDataCollector(
     {
         try
         {
+            // Stopped in the meantime: the watchdog and a lost connection may still be on their way here.
+            if (!services.TryGetValue(service, out var state))
+            {
+                return;
+            }
+
             var start = DateTime.UtcNow;
-            var connection = services[service].Connection;
+            var connection = state.Connection;
 
             // The attempt itself counts as activity: the handshake may take up to its own ten second timeout, and
             // the watchdog must not take a connection that is still being set up for one that has gone quiet.
-            services[service] = new(connection);
+            state.LastMessageReceived = start;
             await service.StartAsync(connection).ConfigureAwait(false);
             logger.LogInformation("Connection to WattPilot '{WattPilot}' established in {Duration:N0} ms", service.WattPilot?.DisplayName, (DateTime.UtcNow - start).TotalMilliseconds);
         }

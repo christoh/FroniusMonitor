@@ -31,6 +31,11 @@ internal sealed class FakeSolarWebClient(TimeProvider clock) : ISolarWebClient
     /// </summary>
     public TimeSpan Lag { get; set; }
 
+    /// <summary>How often the session was thrown away, which is what a change of the account does.</summary>
+    public int ForgottenSessions { get; private set; }
+
+    public void ForgetSession() => ForgottenSessions++;
+
     public Task<SolarWebFirmwareStatus> GetFirmwareStatusAsync(SolarWebSettings settings, CancellationToken token = default)
     {
         FirmwareRequests++;

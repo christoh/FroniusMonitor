@@ -2008,13 +2008,31 @@
     <value>The server settings cannot be saved</value>
   </data>
   <data name="RestartServerQuestion" xml:space="preserve">
-    <value>The settings were saved. They only take effect when the server starts again. Stop the server now so that its host (Docker, a service) restarts it? Where nothing restarts it, it stays stopped.</value>
+    <value>The settings listed below only take effect when the server starts again. Everything else is already in effect. Stop the server now so that its host (Docker, a service) restarts it? Where nothing restarts it, it stays stopped.</value>
   </data>
   <data name="RestartServer" xml:space="preserve">
     <value>Restart server</value>
   </data>
   <data name="ServerRestarting" xml:space="preserve">
     <value>The server is stopping. It will be back when its host has restarted it; you will have to log in again then.</value>
+  </data>
+  <data name="ServerSettingsSections_ModbusServer" xml:space="preserve">
+    <value>Modbus server</value>
+  </data>
+  <data name="ServerSettingsSections_WebServerUrls" xml:space="preserve">
+    <value>Web server URLs</value>
+  </data>
+  <data name="ServerSettingsSections_TrustedProxies" xml:space="preserve">
+    <value>Trusted proxies</value>
+  </data>
+  <data name="ServerSettingsStillBeingApplied" xml:space="preserve">
+    <value>Has not finished starting again after {0:N0} seconds. The log of the server says what became of it.</value>
+  </data>
+  <data name="ServerRestartRequired" xml:space="preserve">
+    <value>The server has to be restarted for saved settings to take effect: {0}</value>
+  </data>
+  <data name="ServerSettingsNotTakenUp" xml:space="preserve">
+    <value>The settings were saved, but the running server could not take up all of them. What failed stays stopped until the settings are corrected or the server restarts:</value>
   </data>
   <data name="Server" xml:space="preserve">
     <value>Server</value>

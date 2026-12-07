@@ -10,13 +10,13 @@ namespace De.Hochstaetter.HomeAutomationServer.Controllers;
 /// which devices it talks to.
 /// </summary>
 /// <remarks>
-/// A write only writes. Almost everything in the file is read once, in <c>Program</c>, while the host is built -
-/// the listen addresses, the Modbus endpoint, which connections the collectors poll - so a saved file changes
-/// nothing until the server starts again. <see cref="Restart"/> is the other half of the dialog's Apply.
+/// A write is taken up by the running server, as far as a running server can: <see cref="ServerSettingsService"/>
+/// has the services concerned start again and answers with what is left - what failed, and what waits for the
+/// server to start again. <see cref="Restart"/> is for the latter.
 /// </remarks>
 [ApiController]
 [Route("api/[controller]")]
-public class SettingsController(Settings settings, ILogger<SettingsController> logger, IHostApplicationLifetime lifetime) : ControllerBase
+public class SettingsController(Settings settings, ServerSettingsService service, ILogger<SettingsController> logger, IHostApplicationLifetime lifetime) : ControllerBase
 {
     [HttpGet]
     [ApiAuthorize(Roles = nameof(Roles.Administrator))]
@@ -34,18 +34,25 @@ public class SettingsController(Settings settings, ILogger<SettingsController> l
     }
 
     /// <summary>
-    /// Writes the whole of the setup back to <c>Settings.xml</c>. What <see cref="ServerSettings"/> does not carry -
-    /// the users, and the Toshiba session while its section and account stay - keeps the value the server holds; see
-    /// <see cref="ServerSettingsMapper"/>.
+    /// Writes the whole of the setup back to <c>Settings.xml</c> and has the running server take it up. What
+    /// <see cref="ServerSettings"/> does not carry - the users, and the Toshiba session while its section and account
+    /// stay - keeps the value the server holds; see <see cref="ServerSettingsMapper"/>.
     /// </summary>
     /// <remarks>
+    /// <para>
     /// The file as it was is copied to <c>Settings.xml.bak</c> first - see <see cref="Settings.BackUp"/> for where
     /// that is. A write that cannot keep that copy changes nothing: it is the way back from a file the server does
     /// not start with, or cannot be reached with, and the validation cannot rule all of those out.
+    /// </para>
+    /// <para>
+    /// The answer comes when the services whose settings changed have started again. It is 200 whatever came of
+    /// that, because the file is saved either way; <see cref="ServerSettingsWriteResult"/> says what the running
+    /// server could not take up and what needs a restart.
+    /// </para>
     /// </remarks>
     [HttpPut]
     [ApiAuthorize(Roles = nameof(Roles.Administrator))]
-    [ProducesResponseType<bool>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ServerSettingsWriteResult>(StatusCodes.Status200OK)]
     [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
@@ -91,15 +98,14 @@ public class SettingsController(Settings settings, ILogger<SettingsController> l
             return StatusCode(StatusCodes.Status500InternalServerError, Helpers.GetProblemDetails(Loc.CannotSaveServerSettings, ex.Message));
         }
 
-        ServerSettingsMapper.ApplyTo(settings, dto);
-        await settings.SaveAsync().ConfigureAwait(false);
-        return Ok(true);
+        return Ok(await service.WriteAsync(dto).ConfigureAwait(false));
     }
 
     /// <summary>
     /// Stops the server, so that whoever runs it - Docker with <c>restart: always</c>, a service, systemd - starts
-    /// it again on the settings that were just saved. Where nothing restarts it, this is a shutdown: the dialog
-    /// says so before it offers it. The answer goes out first; the stop begins a second later.
+    /// it again: on the settings a running server cannot take up, see <see cref="ServerSettingsService.RestartOnly"/>.
+    /// Where nothing restarts it, this is a shutdown: the dialog says so before it offers it. The answer goes out
+    /// first; the stop begins a second later.
     /// </summary>
     /// <remarks>
     /// The process ends with <see cref="Program.RestartExitCode"/> rather than 0, so that a supervisor that only
@@ -115,7 +121,7 @@ public class SettingsController(Settings settings, ILogger<SettingsController> l
     {
         if (logger.IsEnabled(LogLevel.Warning))
         {
-            logger.LogWarning("The server was told to stop by {Username} from {Ip}, so that it restarts on the saved settings", HttpContext.User.Identity!.Name, HttpContext.Connection.RemoteIpAddress);
+            logger.LogWarning("The server was told to stop by {Username} from {Ip}, so that it starts again on the saved settings", HttpContext.User.Identity!.Name, HttpContext.Connection.RemoteIpAddress);
         }
 
         // What Program.Main returns once the host has stopped.

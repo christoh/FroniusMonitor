@@ -11,9 +11,12 @@ namespace De.Hochstaetter.HomeAutomationClient.ViewModels.Dialogs;
 /// </summary>
 /// <remarks>
 /// <para>
-/// Nothing that is saved here takes effect while the server runs. Almost all of it is read once, in the server's
-/// <c>Program</c>, while its host is built, so Apply ends by offering the restart that makes the file count: the
-/// server stops, and whoever runs it - Docker with <c>restart: always</c>, a service - starts it again.
+/// The server takes up what is saved here while it runs: each of its services whose settings changed starts again
+/// on them, and everything else carries on untouched. The answer to Apply says how that went. What a service could
+/// not start on is listed - it stays stopped until the settings are corrected. What only counts once the server
+/// has started again (its listen addresses, to date) is listed too, with the offer to stop the server so that
+/// whoever runs it - Docker with <c>restart: always</c>, a service - starts it again; see
+/// <see cref="ServerRestart"/>. Where neither is the case, Apply just closes the dialog.
 /// </para>
 /// <para>
 /// Every number is edited as a <see cref="string"/> of this view model's own, filled at load and at Undo and read
@@ -279,33 +282,31 @@ public sealed partial class ServerSettingsDialogViewModel(DialogParameters param
         // What was just written is what Undo goes back to from now on.
         loaded = dto;
 
-        var answer = await new MessageBox
+        if (result.Payload is { } written)
         {
-            Text = Loc.RestartServerQuestion,
-            Title = Loc.ServerSettings,
-            Buttons = [Loc.RestartServer, Loc.Close],
-            Icon = new WarningIcon(),
-        }.Show().ConfigureAwait(true);
-
-        if (answer?.Index == 0)
-        {
-            BusyText = Loc.RestartServer;
-            var restart = await webClient.RestartServer().ConfigureAwait(true);
-            BusyText = null;
-
-            if (restart.Status != HttpStatusCode.OK)
+            if (written.Failures.Count > 0)
             {
-                await ShowHttpError(restart).ConfigureAwait(true);
-                return;
+                await new MessageBox
+                {
+                    Text = Loc.ServerSettingsNotTakenUp,
+                    ItemList = [.. written.Failures.Select(f => $"{string.Join(", ", ServerRestart.Describe(f.Section))}: {f.Message}")],
+                    Title = Loc.ServerSettings,
+                    Buttons = [Loc.Ok],
+                    Icon = new WarningIcon(),
+                }.Show().ConfigureAwait(true);
             }
 
-            await new MessageBox
+            if (written.RestartRequired != ServerSettingsSections.None)
             {
-                Text = Loc.ServerRestarting,
-                Title = Loc.ServerSettings,
-                Buttons = [Loc.Ok],
-                Icon = new InfoIcon(),
-            }.Show().ConfigureAwait(true);
+                await ServerRestart.AskAndRestart(this, webClient, written.RestartRequired).ConfigureAwait(true);
+            }
+
+            if (written.Failures.Count > 0)
+            {
+                // The dialog stays, with what was saved in it: whatever a service could not start on is corrected
+                // right here.
+                return;
+            }
         }
 
         Result = true;

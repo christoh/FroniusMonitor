@@ -111,6 +111,7 @@ internal class Program
             .AddTransient<IWattPilotService, WattPilotService>()
             .AddSingleton<ModbusServerService>()
             .AddSingleton<SettingsChangeTracker>()
+            .AddSingleton<ServerSettingsService>()
             .AddSingleton<IDataControlService, DataControlService>()
             .AddSingleton<SunSpecDataCollector>()
             .AddSingleton<FritzBoxDataCollector>()
@@ -185,49 +186,53 @@ internal class Program
                 options.SupportedUICultures = supportedCultures;
             });
 
+            // Built from the settings, and built again when the part of them named here changes while the server
+            // runs - see SettingsChangeTracker. Nothing reads Settings for its setup any other way.
             builder.Services
-                .Configure<FritzBoxDataCollectorParameters>(f =>
+                .ConfigureFromSettings<FritzBoxDataCollectorParameters>(ServerSettingsSections.FritzBox, (f, s) =>
                 {
-                    f.Connections = settings.FritzBoxConnections;
+                    f.Connections = s.FritzBoxConnections;
                     f.RefreshRate = TimeSpan.FromSeconds(2);
                 })
-                .Configure<ModbusServerServiceParameters>(m =>
+                .ConfigureFromSettings<ModbusServerServiceParameters>(ServerSettingsSections.ModbusServer, (m, s) =>
                 {
-                    m.EndPoint = new IPEndPoint(IPAddress.Parse(settings.ServerIpAddress), settings.ServerPort);
-                    m.Mappings = settings.ModbusMappings;
+                    m.EndPoint = new IPEndPoint(IPAddress.Parse(s.ServerIpAddress), s.ServerPort);
+                    m.Mappings = s.ModbusMappings;
                     m.AutoMap = true;
                 })
-                .Configure<SunSpecClientParameters>(s =>
+                .ConfigureFromSettings<SunSpecClientParameters>(ServerSettingsSections.SunSpec, (c, s) =>
                 {
-                    s.ModbusConnections = settings.SunSpecClients;
-                    s.RefreshRate = TimeSpan.FromSeconds(1);
+                    c.ModbusConnections = s.SunSpecClients;
+                    c.RefreshRate = TimeSpan.FromSeconds(1);
                 })
-                .Configure<Gen24DataCollectorParameters>(g =>
+                .ConfigureFromSettings<Gen24DataCollectorParameters>(ServerSettingsSections.Gen24, (g, s) =>
                 {
-                    g.Connections = settings.Gen24Connections;
-                    g.RefreshRate = settings.Gen24DataCollector.RefreshRate;
-                    g.ConfigRefreshRate = settings.Gen24DataCollector.ConfigRefreshRate;
-                    g.LogDirectory = settings.Gen24DataCollector.LogDirectory;
+                    g.Connections = s.Gen24Connections;
+                    g.RefreshRate = s.Gen24DataCollector.RefreshRate;
+                    g.ConfigRefreshRate = s.Gen24DataCollector.ConfigRefreshRate;
+                    g.LogDirectory = s.Gen24DataCollector.LogDirectory;
                 })
-                .Configure<WattPilotParameters>(w => { w.Connections = settings.WattPilotConnections; })
-                .Configure<ToshibaHvacDataCollectorParameters>(t =>
+                .ConfigureFromSettings<WattPilotParameters>(ServerSettingsSections.WattPilot, (w, s) => { w.Connections = s.WattPilotConnections; })
+                .ConfigureFromSettings<ToshibaHvacDataCollectorParameters>(ServerSettingsSections.ToshibaHvac, (t, s) =>
                 {
-                    t.Connection = settings.ToshibaHvac;
-                    t.AzureDeviceId = settings.ToshibaHvac?.AzureDeviceIdString ?? string.Empty;
-                    t.MappingRefreshRate = TimeSpan.FromMinutes(Math.Max(1, settings.ToshibaHvac?.MappingRefreshMinutes ?? 30));
+                    t.Connection = s.ToshibaHvac;
+                    t.AzureDeviceId = s.ToshibaHvac?.AzureDeviceIdString ?? string.Empty;
+                    t.MappingRefreshRate = TimeSpan.FromMinutes(Math.Max(1, s.ToshibaHvac?.MappingRefreshMinutes ?? 30));
                 })
-                .Configure<EnergyDataCollectorParameters>(e => { e.Settings = settings.EnergyData; })
-                .Configure<SolarWebParameters>(s =>
+                .ConfigureFromSettings<EnergyDataCollectorParameters>(ServerSettingsSections.EnergyData, (e, s) => { e.Settings = s.EnergyData; })
+                .ConfigureFromSettings<SolarWebParameters>(ServerSettingsSections.SolarWeb, (w, s) =>
                 {
-                    s.Settings = settings.SolarWeb;
-                    s.RefreshRate = TimeSpan.FromMinutes(Math.Max(1, settings.SolarWeb?.RefreshMinutes ?? 15));
+                    w.Settings = s.SolarWeb;
+                    w.RefreshRate = TimeSpan.FromMinutes(Math.Max(1, s.SolarWeb?.RefreshMinutes ?? 15));
                 })
-                .Configure<Ipv4WatchdogParameters>(w => { w.Settings = settings.Ipv4Watchdog; })
-                .Configure<UserList>(u =>
+                .ConfigureFromSettings<Ipv4WatchdogParameters>(ServerSettingsSections.Ipv4Watchdog, (w, s) => { w.Settings = s.Ipv4Watchdog; })
+                // Only the proxies: the addresses Kestrel listens on are read once, above, and wait for a restart.
+                .ConfigureFromSettings<WebServerSettings>(ServerSettingsSections.TrustedProxies, (w, s) => { w.TrustedProxies = s.WebServerSettings.TrustedProxies; })
+                .ConfigureFromSettings<UserList>(ServerSettingsSections.Authentication, (u, s) =>
                 {
-                    u.Users = settings.Users;
-                    u.EnableGuestAccount = settings.EnableGuestAccount;
-                    u.Authentication = settings.Authentication;
+                    u.Users = s.Users;
+                    u.EnableGuestAccount = s.EnableGuestAccount;
+                    u.Authentication = s.Authentication;
                 });
         }
 
@@ -253,7 +258,7 @@ internal class Program
 
         // First of all, so that everything after it - above all every "from {Ip}" in the log - sees the client
         // behind the reverse proxy instead of the proxy.
-        app.UseForwardedHeaders(ReverseProxies.CreateOptions(settings?.WebServerSettings.TrustedProxies, app.Services.GetRequiredService<ILogger<Program>>()));
+        app.UseReverseProxyHeaders();
         app.UseResponseCompression();
 
         // CORS has to run before authorization, and naming the two here is the only way to get that order:
@@ -347,6 +352,19 @@ internal class Program
 
         LogGuestAccount(settings, logger);
         LogAuthentication(settings.Authentication, logger);
+
+        // Both are warnings about what the server lets in, and a settings dialog can change that while it runs. The
+        // options are built anew by the time a listener is called, and Settings changed before that.
+        IoC.Get<IOptionsMonitor<UserList>>().OnChange(users =>
+        {
+            LogGuestAccount(settings, logger);
+            LogAuthentication(users.Authentication, logger);
+        });
+
+        // Remembers what the server was started with, which is what decides later whether a saved setting waits
+        // for a restart, and tells the clients that nothing does: one that reconnects after the restart it was
+        // told about learns from this that it has happened.
+        IoC.Get<ServerSettingsService>().PublishStatus();
 
         await server.StartAsync().ConfigureAwait(false);
         var fritzBoxDataCollector = IoC.Get<FritzBoxDataCollector>();

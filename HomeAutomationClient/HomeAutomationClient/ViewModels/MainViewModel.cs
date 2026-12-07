@@ -39,6 +39,7 @@ public sealed partial class MainViewModel : ViewModelBase, IPowerDisplayOptions
         uriService.PathChanged += OnPathChanged;
         UpdateService = updateService;
         updateService.SolarWebFirmwareStatusChanged += OnSolarWebFirmwareStatusChanged;
+        updateService.ServerStatusChanged += OnServerStatusChanged;
         SetApiUri(IoC.TryGetRegistered<ICache>()?.Get<string>(CacheKeys.ApiUri) ?? "https://home-automation.example.com");
         PublishColorAllTicks();
     }
@@ -71,7 +72,7 @@ public sealed partial class MainViewModel : ViewModelBase, IPowerDisplayOptions
     /// Who is logged in, as the server reported it at the login, for the menu bar. The roles are the enum names as
     /// they are, not localized: they are what the server's user list says, and what an administrator would type.
     /// </summary>
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(UserText), nameof(SettingsItems), nameof(ShowSettingsMenu), nameof(ShowOpenApiDocumentMenu))]
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(UserText), nameof(SettingsItems), nameof(ShowSettingsMenu), nameof(ShowOpenApiDocumentMenu), nameof(ShowRestartHint))]
     public partial UserInfo? User { get; set; }
 
     public string? UserText => User is { } user ? $"{user.UserName} ({user.Roles})" : null;
@@ -82,6 +83,22 @@ public sealed partial class MainViewModel : ViewModelBase, IPowerDisplayOptions
     /// which stays visible to every user on purpose; see <see cref="SettingsItems"/>.
     /// </summary>
     public bool ShowSettingsMenu => User?.Roles.SeesAllDevices() ?? false;
+
+    /// <summary>
+    /// The settings the server has saved but only takes up once it has started again, as the server last said -
+    /// nothing while there is nothing waiting or nobody is logged in. Everything else is taken up while the server
+    /// runs, so this is the exception, and <see cref="ShowRestartHint"/> the bar that says so.
+    /// </summary>
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(ShowRestartHint), nameof(RestartHintText))]
+    public partial ServerSettingsSections RestartRequired { get; set; }
+
+    /// <summary>
+    /// The bar under the menu that says the server has to be restarted. For administrators only: nobody else may
+    /// restart it, and nobody else could have saved what is waiting.
+    /// </summary>
+    public bool ShowRestartHint => RestartRequired != ServerSettingsSections.None && (User?.Roles.HasFlag(Roles.Administrator) ?? false);
+
+    public string RestartHintText => string.Format(CultureInfo.CurrentCulture, Loc.ServerRestartRequired, string.Join(", ", ServerRestart.Describe(RestartRequired)));
 
     /// <summary>
     /// The OpenAPI document in the View menu, for developers only: the server answers anybody else with 403, so for
@@ -461,6 +478,10 @@ public sealed partial class MainViewModel : ViewModelBase, IPowerDisplayOptions
 
         BusyText = Loc.LogOut;
         await UpdateService.StopAsync().ConfigureAwait(true);
+
+        // After the connection is gone and not before, so that a status still on its way cannot bring the hint back
+        // for the next session - which may be with another server.
+        RestartRequired = ServerSettingsSections.None;
         await webClient.Logout().ConfigureAwait(true);
 
         await LoginAndStartAsync(followStartupPath: false, tryCachedLogin: false).ConfigureAwait(true);
@@ -550,6 +571,19 @@ public sealed partial class MainViewModel : ViewModelBase, IPowerDisplayOptions
 
         Dispatcher.UIThread.Post(() => ShowFirmwareNotice(fresh));
     }
+
+    /// <summary>
+    /// The server's status, on the hub's thread: when a connection opens and whenever it changes. A server that
+    /// has restarted greets the reconnecting client with nothing waiting, which is what takes the hint away.
+    /// </summary>
+    private void OnServerStatusChanged(object? sender, ServerStatus status) => Dispatcher.UIThread.Post(() => RestartRequired = status.RestartRequired);
+
+    /// <summary>
+    /// Stops the server from the hint of the main view, after the same question the settings dialog asks. A
+    /// message box, so it needs no <see cref="CanOpenDialog"/>: it goes on top of whatever is open.
+    /// </summary>
+    [RelayCommand]
+    private Task RestartServer() => TaskExceptionHandler(() => ServerRestart.AskAndRestart(this, webClient, RestartRequired));
 
     /// <summary>Reports its own failures: a posted callback has nobody else to report to.</summary>
     private void ShowFirmwareNotice(IReadOnlyList<SolarWebFirmwareComponent> outdated) => HandleTaskExceptions(() => TaskExceptionHandler(async () =>

@@ -1,9 +1,12 @@
 using System.Net;
+using System.Text.Json;
+using System.Text.Json.Serialization;
 using De.Hochstaetter.Fronius.Models.Settings;
 using De.Hochstaetter.HomeAutomationClient.Contracts;
 using De.Hochstaetter.HomeAutomationClient.Services;
 using De.Hochstaetter.HomeAutomationServer;
 using De.Hochstaetter.HomeAutomationServer.Controllers;
+using De.Hochstaetter.HomeAutomationServer.Extensions;
 using De.Hochstaetter.HomeAutomationServer.Models.Authorization;
 using De.Hochstaetter.HomeAutomationServer.Models.Settings;
 using De.Hochstaetter.HomeAutomationServer.Services;
@@ -12,6 +15,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Hosting.Server;
 using Microsoft.AspNetCore.Hosting.Server.Features;
+using Microsoft.Extensions.Options;
 
 // Every call here goes to a loopback host and completes within a few milliseconds; a test that cannot be cancelled
 // for that long costs nothing, and the tokens would only bury the assertions.
@@ -40,6 +44,7 @@ public sealed class ServerSettingsApiTests : IAsyncLifetime
         Gen24Connections = [new WebConnection { BaseUrl = "http://inverter", UserName = "customer", Password = "gen24-pw" }],
     };
 
+    private readonly IDataControlService controlService = new DataControlService(NullLogger<DataControlService>.Instance);
     private WebApplication app = null!;
     private string apiUri = null!;
     private IWebClientService admin = null!;
@@ -54,8 +59,23 @@ public sealed class ServerSettingsApiTests : IAsyncLifetime
         builder.Logging.AddTestOutput(LogLevel.Warning);
         builder.WebHost.UseUrls("http://127.0.0.1:0");
         builder.Services.AddSingleton(settings);
-        builder.Services.Configure<UserList>(u => u.Users = settings.Users);
-        builder.Services.AddControllers().AddApplicationPart(typeof(IdentityController).Assembly);
+        builder.Services.AddSingleton<SettingsChangeTracker>();
+        builder.Services.AddSingleton<IDataControlService>(controlService);
+        builder.Services.AddSingleton<ServerSettingsService>();
+
+        // Built from the settings the way Program builds them, so that a write reaches whoever listens to them.
+        builder.Services.ConfigureFromSettings<UserList>(ServerSettingsSections.Authentication, (u, s) =>
+        {
+            u.Users = s.Users;
+            u.EnableGuestAccount = s.EnableGuestAccount;
+            u.Authentication = s.Authentication;
+        });
+
+        builder.Services.ConfigureFromSettings<ModbusServerServiceParameters>(ServerSettingsSections.ModbusServer, (m, s) => m.EndPoint = new IPEndPoint(IPAddress.Parse(s.ServerIpAddress), s.ServerPort));
+
+        // The enums as the server sends them, or the flags of the answer would cross as numbers here and as names there.
+        builder.Services.AddControllers().AddApplicationPart(typeof(IdentityController).Assembly)
+            .AddJsonOptions(o => o.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter(JsonNamingPolicy.CamelCase)));
         builder.Services.AddApiAuthentication();
 
         app = builder.Build();
@@ -99,6 +119,36 @@ public sealed class ServerSettingsApiTests : IAsyncLifetime
         // The write carried no users, and the ones the server holds are still there, on disk as in memory.
         Assert.Equal(2, onDisk.Users.Count);
         Assert.True(onDisk.Users.Single(u => u.Username == AdminName).Authenticate(TestUsers.Password));
+    }
+
+    [Fact]
+    public async Task A_write_answers_what_the_running_server_took_up_and_what_waits_for_a_restart()
+    {
+        var modbus = app.Services.GetRequiredService<IOptionsMonitor<ModbusServerServiceParameters>>();
+        Assert.Equal(1502, modbus.CurrentValue.EndPoint.Port);
+        var dto = Assert.IsType<ServerSettings>((await admin.GetServerSettings()).Payload);
+        dto.ServerPort = 502;
+
+        var live = await admin.SetServerSettings(dto);
+
+        // In effect when the answer is back: the options the Modbus server runs on say the new port.
+        Assert.Equal(HttpStatusCode.OK, live.Status);
+        var result = Assert.IsType<ServerSettingsWriteResult>(live.Payload);
+        Assert.Equal(ServerSettingsSections.ModbusServer, result.Changed);
+        Assert.Equal(ServerSettingsSections.None, result.RestartRequired);
+        Assert.Empty(result.Failures);
+        Assert.Equal(502, modbus.CurrentValue.EndPoint.Port);
+
+        // The addresses the web server listens on are the one thing that waits, and every client is told so.
+        dto.WebServerUrls = ["http://*:8080"];
+        dto.EnableGuestAccount = false;
+        result = Assert.IsType<ServerSettingsWriteResult>((await admin.SetServerSettings(dto)).Payload);
+
+        Assert.Equal(ServerSettingsSections.WebServerUrls | ServerSettingsSections.Authentication, result.Changed);
+        Assert.Equal(ServerSettingsSections.WebServerUrls, result.RestartRequired);
+        Assert.False(app.Services.GetRequiredService<IOptionsMonitor<UserList>>().CurrentValue.EnableGuestAccount);
+        var status = Assert.IsType<ServerStatus>(controlService.Entities[ServerStatus.DeviceId].Device);
+        Assert.Equal(ServerSettingsSections.WebServerUrls, status.RestartRequired);
     }
 
     [Fact]

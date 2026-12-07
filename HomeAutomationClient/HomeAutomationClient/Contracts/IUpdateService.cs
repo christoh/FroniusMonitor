@@ -60,6 +60,17 @@ public interface IUpdateService : IDisposable, IAsyncDisposable, IToshibaHvacCom
     event EventHandler<SolarWebFirmwareStatus>? SolarWebFirmwareStatusChanged;
 
     /// <summary>
+    /// What the server says about itself - above all which saved settings wait for it to start again - or
+    /// <see langword="null"/> while there is no connection to it. The server sends it when a connection opens and
+    /// whenever it changes, so a server that has restarted clears it by itself. Not sent to a guest.
+    /// <see cref="ServerStatusChanged"/> says when it is replaced.
+    /// </summary>
+    public ServerStatus? ServerStatus { get; }
+
+    /// <summary>Raised on the thread the hub delivers on whenever <see cref="ServerStatus"/> is replaced.</summary>
+    event EventHandler<ServerStatus>? ServerStatusChanged;
+
+    /// <summary>
     /// Loads the devices and opens the hub connection. <paramref name="roles"/> are those of the user who just
     /// logged in: a guest is not asked for the power consumers and the price data, which the server would refuse
     /// anyway - see <see cref="RolesExtensions.SeesAllDevices"/>.

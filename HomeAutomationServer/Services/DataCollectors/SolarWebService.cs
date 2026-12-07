@@ -38,8 +38,13 @@ namespace De.Hochstaetter.HomeAutomationServer.Services.DataCollectors;
 ///         <see cref="SolarWebParameters.DefaultRateLimitBackoff" /> after a 429 and <see cref="SolarWebParameters.UnavailableBackoff" />
 ///         otherwise. While that lasts, and whenever Solar.web fails for any other reason, what is cached is served
 ///         however old it is; only where there is nothing does the failure reach the caller. A rejected login is not
-///         tried again at all - see <see cref="SolarWebLoginException" /> - until the server is restarted with other
-///         credentials.
+///         tried again at all - see <see cref="SolarWebLoginException" /> - until the Solar.web settings change or the
+///         server is restarted.
+///     </para>
+///     <para>
+///         When the settings change while the server runs, the service starts again on them. A rejected login is
+///         forgotten then, and so is the session where the account is another one (<see cref="ISolarWebClient.ForgetSession" />).
+///         The cache needs nothing done: it is keyed by the PV system.
 ///     </para>
 /// </remarks>
 public sealed class SolarWebService(
@@ -48,7 +53,8 @@ public sealed class SolarWebService(
     ISolarWebClient client,
     ISolarWebHistoryStore store,
     IDataControlService dataControlService,
-    TimeProvider? timeProvider = null
+    TimeProvider? timeProvider = null,
+    SettingsChangeTracker? tracker = null
 ) : IHomeAutomationRunner, ISolarWebService
 {
     private readonly TimeProvider clock = timeProvider ?? TimeProvider.System;
@@ -60,6 +66,10 @@ public sealed class SolarWebService(
     private DateTimeOffset lastRequest = DateTimeOffset.MinValue;
     private DateTimeOffset blockedUntil = DateTimeOffset.MinValue;
     private SolarWebLoginException? loginFailure;
+    private SettingsReaction<SolarWebParameters>? settingsReaction;
+
+    /// <summary>The account <see cref="client" /> may hold a session of: the one of the last start that had one.</summary>
+    private (string BaseUrl, string UserName, string Password)? sessionAccount;
 
     private SolarWebParameters Parameters => options.CurrentValue;
 
@@ -76,6 +86,8 @@ public sealed class SolarWebService(
 
     public void Dispose()
     {
+        settingsReaction?.Dispose();
+
         try
         {
             StopAsync().GetAwaiter().GetResult();
@@ -96,6 +108,13 @@ public sealed class SolarWebService(
     {
         await StopAsync(token).ConfigureAwait(false);
 
+        // Before the account is looked at: a server without one has to hear of the settings that give it one.
+        settingsReaction ??= options.RestartOnChange(this, tracker, logger);
+
+        // A start is the server starting or the Solar.web settings having changed, and either is what a login that
+        // was rejected has been waiting for.
+        loginFailure = null;
+
         if (Parameters.Settings is not { IsConfigured: true } settings)
         {
             if (logger.IsEnabled(LogLevel.Information))
@@ -106,6 +125,16 @@ public sealed class SolarWebService(
             return;
         }
 
+        var account = (settings.BaseUrl, settings.UserName, settings.Password);
+
+        if (sessionAccount is { } previous && previous != account)
+        {
+            // The cookies are the other account's. Kept, they would go on showing its PV systems for as long as
+            // its session lasts, and the new account would never be logged in.
+            client.ForgetSession();
+        }
+
+        sessionAccount = account;
         zone = settings.ResolveTimeZone(logger);
         await store.InitializeAsync(token).ConfigureAwait(false);
         await PurgeAsync(settings, token).ConfigureAwait(false);
@@ -379,6 +408,13 @@ public sealed class SolarWebService(
     /// <summary>Keeps the status and pushes it to the clients where it differs from the one before.</summary>
     private void Publish(SolarWebFirmwareStatus status)
     {
+        // An answer that was on its way while the service started again on another PV system: it is the status of
+        // the system before.
+        if (Parameters.Settings is { } current && !string.Equals(current.PvSystemId, status.PvSystemId, StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
         var changed = !status.SameAs(FirmwareStatus);
         FirmwareStatus = status;
 
@@ -490,7 +526,7 @@ public sealed class SolarWebService(
 
                 if (logger.IsEnabled(LogLevel.Error))
                 {
-                    logger.LogError(ex, "The Solar.web login failed and is not tried again until the server is restarted");
+                    logger.LogError(ex, "The Solar.web login failed and is not tried again until the Solar.web settings change or the server is restarted");
                 }
 
                 if (cached != null)
@@ -537,7 +573,7 @@ public sealed class SolarWebService(
 
         if (loginFailure != null)
         {
-            refusal = cached == null ? new SolarWebLoginException("The Solar.web login has failed; see the log, then restart the server", loginFailure) : null;
+            refusal = cached == null ? new SolarWebLoginException("The Solar.web login has failed; see the log, then correct the Solar.web settings or restart the server", loginFailure) : null;
             return cached != null;
         }
 

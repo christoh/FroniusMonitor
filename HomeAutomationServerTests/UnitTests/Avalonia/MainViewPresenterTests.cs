@@ -5,6 +5,7 @@ using De.Hochstaetter.HomeAutomationClient.Models.Dialogs;
 using De.Hochstaetter.HomeAutomationClient.Services.Presentation;
 using De.Hochstaetter.HomeAutomationClient.ViewModels;
 using Microsoft.Extensions.DependencyInjection;
+using Loc = De.Hochstaetter.Fronius.Localization.Resources;
 
 namespace De.Hochstaetter.HomeAutomationServerTests.UnitTests;
 
@@ -56,6 +57,35 @@ public sealed class MainViewPresenterTests
         Assert.Null(mainViewModel.CurrentDialog);
         Assert.False(mainViewModel.IsDialogVisible);
         Assert.True(await shown);
+    });
+
+    [Fact]
+    public Task The_restart_hint_is_there_for_an_administrator_for_as_long_as_the_server_says_something_waits() => HeadlessAvalonia.RunAsync(async () =>
+    {
+        var mainViewModel = Start();
+        var server = (FakeUpdateService)mainViewModel.UpdateService;
+        var administrator = new UserInfo { UserName = "root", Roles = Roles.Administrator | Roles.User };
+        mainViewModel.User = administrator;
+        Assert.False(mainViewModel.ShowRestartHint);
+
+        // The status arrives on the hub's thread, so what it changes is posted to the UI thread.
+        server.Receive(new ServerStatus { RestartRequired = ServerSettingsSections.WebServerUrls });
+        await HeadlessAvalonia.SettleAsync();
+
+        Assert.True(mainViewModel.ShowRestartHint);
+        Assert.Contains(Loc.ServerSettingsSections_WebServerUrls, mainViewModel.RestartHintText);
+
+        // Nobody else may restart the server, so nobody else is told to.
+        mainViewModel.User = new UserInfo { UserName = "bob", Roles = Roles.User };
+        Assert.False(mainViewModel.ShowRestartHint);
+        mainViewModel.User = administrator;
+        Assert.True(mainViewModel.ShowRestartHint);
+
+        // A server that has restarted greets the reconnecting client with nothing waiting.
+        server.Receive(new ServerStatus());
+        await HeadlessAvalonia.SettleAsync();
+
+        Assert.False(mainViewModel.ShowRestartHint);
     });
 
     [Fact]

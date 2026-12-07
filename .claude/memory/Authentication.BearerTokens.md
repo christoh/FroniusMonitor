@@ -64,8 +64,10 @@ Unknown tokens are logged at Information, not Warning: every client presents one
 
 ## Settings.xml: the `Authentication` element
 
-`AuthenticationSettings`, reached as `Settings.Authentication` and handed on as `UserList.Authentication` (the very
-object - `Program.cs` configures `UserList` with it, the way it does `Users`). All three are **attributes** of the element (the developer's choice of 2026-09-23) and are written
+`AuthenticationSettings`, reached as `Settings.Authentication` and handed on as `UserList.Authentication` (the
+object the settings held when `UserList` was built; since 2026-12-07 a write of the server settings dialog puts a
+new one into the settings and has `UserList` built again, so the three attributes change while the server runs -
+`ServerSettings.LiveReload.md`. Read it through `IOptionsMonitor<UserList>.CurrentValue` every time, never keep it). All three are **attributes** of the element (the developer's choice of 2026-09-23) and are written
 whatever they hold, no `[DefaultValue]`, like `EnableGuestAccount`:
 
 | Attribute | Default | Meaning |

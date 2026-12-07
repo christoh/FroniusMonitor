@@ -139,7 +139,10 @@ Times are Unix seconds UTC. Schema changes go into `UpgradeAsync` as `if (versio
 `EnergyChartData : IHaveUniqueId` (`Manufacturer` "Home Automation Server", `Model` `EnergyChartData`,
 `SerialNumber` "current") is published to `IDataControlService` under `EnergyChartData.DeviceId`, **so nothing new
 was built for the push**: `SignalRDispatcher` broadcasts it as the hub message `EnergyChartData` on every
-`AddOrUpdate`, `HomeAutomationHub.OnConnectedAsync` replays it to a connecting client, `StopAsync` removes it. It
+`AddOrUpdate`, `HomeAutomationHub.OnConnectedAsync` replays it to a connecting client, `StopAsync` removes it
+(and, since 2026-12-07, waits for a tick that is running and forgets what the last run fetched, because the
+collector starts again when the settings dialog changes the energy data section - another postal code or
+grid operator must not be shown yesterday's components; `ServerSettings.LiveReload.md`). It
 covers **today and tomorrow of the server's local day** (`EnergyDataSettings.TimeZoneId`, or the machine's zone -
 a container is UTC unless `TZ` is set; the image has `tzdata`). `From`/`To` are UTC and a day is 23 or 25 hours
 when the clocks change (`DayBounds` converts local midnight, it does not add 24 h). `EnergyDataSettings.ResolveTimeZone` is `Misc/TimeZones.Resolve`, the one
