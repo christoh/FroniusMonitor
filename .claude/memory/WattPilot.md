@@ -317,7 +317,9 @@ as the singleton that owns one service per configured `WebConnection` (`Settings
 those connections (`ServerSettings.LiveReload.md`), so `StopAsync` takes each service out of the dictionary
 *before* it stops it and withdraws its `WattPilot` and `WattPilotUpdate` devices, and `OnUpdate`,
 `OnLostConnection` and the watchdog look the service up first: an event of a service that is being stopped
-must not publish a charger the settings no longer name, nor reconnect it. It reconnects from two places, and both are one `StartAsync`:
+must not publish a charger the settings no longer name, nor reconnect it. `StartServiceAsync` looks again after
+the connect and stops a service that was taken out meanwhile: stopped while still connecting, it had nothing to
+close, and its WebSocket would stay open on a service nobody holds. It reconnects from two places, and both are one `StartAsync`:
 `OnLostConnection` when the reader ends for any reason, and a 15 second watchdog for a service that has been
 silent for 15 seconds - a half-open socket delivers nothing and raises nothing - or that never came up. A start
 attempt stamps `LastMessageReceived`, so the watchdog does not interrupt a handshake that is still within its own

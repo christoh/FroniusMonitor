@@ -62,6 +62,13 @@ public sealed class SolarWebService(
     private readonly SemaphoreSlim tickSemaphore = new(1, 1);
     private Timer? timer;
     private bool isStarted;
+
+    /// <summary>
+    ///     Cancelled by <see cref="StopAsync" />, which is what ends a tick of the run that is being stopped: a tick is
+    ///     two dozen requests two seconds apart, made with the settings it started with, and must not go on logging
+    ///     in with them once the service has started again on others.
+    /// </summary>
+    private CancellationTokenSource? runSource;
     private TimeZoneInfo zone = TimeZoneInfo.Local;
     private DateTimeOffset lastRequest = DateTimeOffset.MinValue;
     private DateTimeOffset blockedUntil = DateTimeOffset.MinValue;
@@ -111,11 +118,39 @@ public sealed class SolarWebService(
         // Before the account is looked at: a server without one has to hear of the settings that give it one.
         settingsReaction ??= options.RestartOnChange(this, tracker, logger);
 
-        // A start is the server starting or the Solar.web settings having changed, and either is what a login that
-        // was rejected has been waiting for.
-        loginFailure = null;
+        var settings = Parameters.Settings is { IsConfigured: true } configured ? configured : null;
 
-        if (Parameters.Settings is not { IsConfigured: true } settings)
+        // Behind the request that is under way, if a client has just asked for a chart: it was made with the
+        // settings before, and what it leaves - its session, a login that was rejected - must be gone when this
+        // is through, not come in after it.
+        await requestGate.WaitAsync(token).ConfigureAwait(false);
+
+        try
+        {
+            // A start is the server starting or the Solar.web settings having changed, and either is what a login
+            // that was rejected has been waiting for.
+            loginFailure = null;
+
+            if (settings != null)
+            {
+                var account = (settings.BaseUrl, settings.UserName, settings.Password);
+
+                if (sessionAccount is { } previous && previous != account)
+                {
+                    // The cookies are the other account's. Kept, they would go on showing its PV systems for as
+                    // long as its session lasts, and the new account would never be logged in.
+                    client.ForgetSession();
+                }
+
+                sessionAccount = account;
+            }
+        }
+        finally
+        {
+            requestGate.Release();
+        }
+
+        if (settings == null)
         {
             if (logger.IsEnabled(LogLevel.Information))
             {
@@ -125,16 +160,6 @@ public sealed class SolarWebService(
             return;
         }
 
-        var account = (settings.BaseUrl, settings.UserName, settings.Password);
-
-        if (sessionAccount is { } previous && previous != account)
-        {
-            // The cookies are the other account's. Kept, they would go on showing its PV systems for as long as
-            // its session lasts, and the new account would never be logged in.
-            client.ForgetSession();
-        }
-
-        sessionAccount = account;
         zone = settings.ResolveTimeZone(logger);
         await store.InitializeAsync(token).ConfigureAwait(false);
         await PurgeAsync(settings, token).ConfigureAwait(false);
@@ -149,6 +174,7 @@ public sealed class SolarWebService(
         // cache or fetches the one chart it wants, while a tick is two dozen requests two seconds apart, which a
         // server that has just come up - possibly restarted several times while being set up - had better not
         // fire at Solar.web every time.
+        runSource = new CancellationTokenSource();
         timer = new Timer(TimerElapsed, null, Parameters.RefreshRate, Parameters.RefreshRate);
     }
 
@@ -160,6 +186,17 @@ public sealed class SolarWebService(
         {
             await timer.DisposeAsync().ConfigureAwait(false);
             timer = null;
+        }
+
+        if (runSource is { } run)
+        {
+            // Disposing the timer does not wait for a tick that is under way - the callback is an async void - so
+            // the tick is told to end and waited for. It is disposed only then: the tick reads its token.
+            runSource = null;
+            await run.CancelAsync().ConfigureAwait(false);
+            await tickSemaphore.WaitAsync(token).ConfigureAwait(false);
+            tickSemaphore.Release();
+            run.Dispose();
         }
 
         if (dataControlService.Entities.ContainsKey(SolarWebFirmwareStatus.DeviceId))
@@ -634,17 +671,23 @@ public sealed class SolarWebService(
     private async void TimerElapsed(object? state)
     {
         var acquired = false;
+        var token = CancellationToken.None;
 
         try
         {
             acquired = await tickSemaphore.WaitAsync(0).ConfigureAwait(false);
 
-            if (!acquired || !isStarted)
+            if (!acquired || !isStarted || runSource is not { } run)
             {
                 return;
             }
 
-            await TickAsync().ConfigureAwait(false);
+            token = run.Token;
+            await TickAsync(token).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested)
+        {
+            // The service was stopped, or is starting again on other settings: nothing to say.
         }
         catch (Exception ex)
         {

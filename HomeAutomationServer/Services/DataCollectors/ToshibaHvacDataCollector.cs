@@ -110,9 +110,14 @@ public sealed class ToshibaHvacDataCollector(
             timer = null;
         }
 
+        // Disposing the timer does not wait for a callback that is under way - it is an async void - and one that
+        // comes back from Toshiba after this would publish the devices of the account that has just been
+        // stopped, beside or instead of those of the account the collector starts on next.
+        await timerSemaphore.WaitAsync(token).ConfigureAwait(false);
+        timerSemaphore.Release();
+
         await service.Stop().ConfigureAwait(false);
-        var devices = dataControlService.Entities.Where(e => e.Value.Device is ToshibaHvacDeviceBase).Select(e => e.Key).ToList();
-        await dataControlService.RemoveAsync(devices, token).ConfigureAwait(false);
+        await dataControlService.RemoveWhereAsync(d => d.Device is ToshibaHvacDeviceBase, token).ConfigureAwait(false);
     }
 
     /// <summary>

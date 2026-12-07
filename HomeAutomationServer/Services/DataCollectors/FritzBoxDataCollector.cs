@@ -108,8 +108,7 @@ public sealed class FritzBoxDataCollector : IHomeAutomationRunner, IAsyncDisposa
         }
 
         boxes.Clear();
-        var devices = dataControlService.Entities.Where(e => e.Value.Device is FritzBoxDevice).Select(e => e.Key).ToList();
-        await dataControlService.RemoveAsync(devices, token).ConfigureAwait(false);
+        await dataControlService.RemoveWhereAsync(d => d.Device is FritzBoxDevice, token).ConfigureAwait(false);
         tokenSource?.Dispose();
         tokenSource = null;
     }

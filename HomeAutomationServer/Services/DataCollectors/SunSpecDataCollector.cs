@@ -91,8 +91,7 @@ public sealed class SunSpecDataCollector
         tokenSource = null;
 
         // After the loops have ended, so that none of them publishes its device again behind this.
-        var devices = dataControlService.Entities.Where(e => e.Value.ServiceType == typeof(ISunSpecClient)).Select(e => e.Key).ToList();
-        await dataControlService.RemoveAsync(devices, token).ConfigureAwait(false);
+        await dataControlService.RemoveWhereAsync(d => d.ServiceType == typeof(ISunSpecClient), token).ConfigureAwait(false);
     }
 
     /// <summary>Reads one device, every <see cref="ModbusClientParameters.RefreshRate"/>, until the collector is stopped.</summary>

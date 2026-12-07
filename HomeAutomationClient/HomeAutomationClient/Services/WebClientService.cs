@@ -92,6 +92,12 @@ public sealed class WebClientService : IWebClientService
     /// </summary>
     public static readonly TimeSpan SolarWebTimeout = TimeSpan.FromSeconds(30);
 
+    /// <summary>
+    /// How long writing the server's settings may take: the answer comes when the services whose settings changed
+    /// have started again on them, and the server gives those 30 seconds before it answers without them.
+    /// </summary>
+    public static readonly TimeSpan ServerSettingsTimeout = TimeSpan.FromSeconds(60);
+
     // No timeout on the client itself: every request gets its own through ReadResult, so one slow endpoint does not
     // decide the patience for all the others.
     private HttpClient NewHttpClient() => new(new BearerTokenHandler(this)) { Timeout = Timeout.InfiniteTimeSpan };
@@ -223,7 +229,7 @@ public sealed class WebClientService : IWebClientService
 
     public Task<ApiResult<ServerSettingsWriteResult>> SetServerSettings(ServerSettings settings, CancellationToken token = default)
     {
-        return PutResult<ServerSettingsWriteResult, ServerSettings>("Settings", settings, token);
+        return PutResult<ServerSettingsWriteResult, ServerSettings>("Settings", settings, token, ServerSettingsTimeout);
     }
 
     public Task<ApiResult<bool>> RestartServer(CancellationToken token = default)
@@ -639,9 +645,9 @@ public sealed class WebClientService : IWebClientService
     /// The counterpart of <see cref="GetResult{T}"/> for the endpoints that change something. The body goes out as
     /// JSON with the same options the rest of the API uses, so the server sees the very shape these models have.
     /// </summary>
-    private Task<ApiResult<TResult>> PutResult<TResult, TBody>(string queryString, TBody body, CancellationToken token = default)
+    private Task<ApiResult<TResult>> PutResult<TResult, TBody>(string queryString, TBody body, CancellationToken token = default, TimeSpan? timeout = null)
     {
-        return SendResult<TResult>(t => httpClient.PutAsJsonAsync(queryString, body, jsonOptions, t), token);
+        return SendResult<TResult>(t => httpClient.PutAsJsonAsync(queryString, body, jsonOptions, t), token, timeout);
     }
 
     /// <inheritdoc cref="PutResult{TResult,TBody}"/>

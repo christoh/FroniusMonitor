@@ -124,7 +124,21 @@ public sealed class Gen24DataCollector(
         {
             await tokenSource.CancelAsync().ConfigureAwait(false);
             await Task.Delay(TimeSpan.FromSeconds(0.2), token).ConfigureAwait(false);
-            await Task.WhenAll(runningConfigTasks.Values.Concat(runningSensorTasks.Values)).ConfigureAwait(false);
+
+            try
+            {
+                await Task.WhenAll(runningConfigTasks.Values.Concat(runningSensorTasks.Values)).ConfigureAwait(false);
+            }
+            catch (Exception ex)
+            {
+                // A loop that ended badly has ended all the same. Thrown on, this would skip everything below,
+                // and the collector could never be started again - which a change of its settings now asks of
+                // it while the server runs.
+                if (logger.IsEnabled(LogLevel.Warning))
+                {
+                    logger.LogWarning(ex, "A polling loop of the Gen24 collector did not end cleanly");
+                }
+            }
         }
 
         foreach (var request in configReadRequests.Values)
@@ -141,8 +155,7 @@ public sealed class Gen24DataCollector(
 
         // After the loops have ended, so that none of them publishes its inverter again behind this. An inverter
         // the settings no longer name would otherwise stay behind for every client that connects.
-        var devices = dataControlService.Entities.Where(e => e.Value.Device is Gen24System).Select(e => e.Key).ToList();
-        await dataControlService.RemoveAsync(devices, token).ConfigureAwait(false);
+        await dataControlService.RemoveWhereAsync(d => d.Device is Gen24System, token).ConfigureAwait(false);
     }
 
     private async Task Update(Gen24System gen24System, SemaphoreSlim semaphore, RepeatedFailure failures)
@@ -252,9 +265,15 @@ public sealed class Gen24DataCollector(
                 runningSensorTasks[gen24System] = Update(gen24System, semaphore, failures);
             }
         }
-        catch (TaskCanceledException ex)
+        catch (OperationCanceledException ex)
         {
-            logger.LogInformation(ex, "Updating {WebConnection} sensors stopped", gen24System.Service.Connection);
+            // OperationCanceledException and not only its TaskCanceledException: ThrowIfCancellationRequested
+            // above throws the base type, and uncaught it faulted the loop the moment the collector was stopped.
+            if (logger.IsEnabled(LogLevel.Information))
+            {
+                logger.LogInformation(ex, "Updating {WebConnection} sensors stopped", gen24System.Service.Connection);
+            }
+
             semaphore.Dispose();
         }
     }

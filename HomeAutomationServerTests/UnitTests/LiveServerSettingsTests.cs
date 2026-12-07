@@ -271,6 +271,31 @@ public sealed class LiveServerSettingsTests : IDisposable
     }
 
     [Fact]
+    public async Task A_write_that_cannot_be_saved_is_not_in_effect_and_the_same_write_counts_the_next_time()
+    {
+        var options = provider.GetRequiredService<IOptionsMonitor<ModbusServerServiceParameters>>();
+        using var runner = new Runner(options);
+        using var reaction = options.RestartOnChange(runner, Tracker, NullLogger.Instance);
+        var service = Service;
+        var dto = Dto();
+        dto.ServerPort = 502;
+
+        // A folder that is not there: the file cannot be created.
+        Settings.SettingsFileName = Path.Combine(settingsFile + ".missing", "Settings.xml");
+        await Assert.ThrowsAnyAsync<IOException>(() => service.WriteAsync(dto, Token));
+
+        Assert.Equal((ushort)1502, settings.ServerPort);
+        Assert.Empty(runner.StartedOn);
+
+        // Left in memory, the refused values would be what this write is compared with, and it would change nothing.
+        Settings.SettingsFileName = settingsFile;
+        var result = await service.WriteAsync(dto, Token);
+
+        Assert.Equal(ServerSettingsSections.ModbusServer, result.Changed);
+        Assert.Equal<int>([502], runner.StartedOn);
+    }
+
+    [Fact]
     public void The_answer_to_a_write_crosses_the_wire_with_its_flags_as_names()
     {
         // The options of the server's controllers and of the client's WebClientService, as far as enums go.

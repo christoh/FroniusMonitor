@@ -54,7 +54,20 @@ public sealed class ServerSettingsService(Settings settings, SettingsChangeTrack
         {
             var before = ServerSettingsMapper.ToDto(settings);
             ServerSettingsMapper.ApplyTo(settings, dto);
-            await settings.SaveAsync(token: token).ConfigureAwait(false);
+
+            try
+            {
+                await settings.SaveAsync(token: token).ConfigureAwait(false);
+            }
+            catch
+            {
+                // Not written, so not in effect either: nobody has been told, and with the new values left in
+                // place the next write would compare against them, find nothing changed and tell nobody again -
+                // the services would run on the old settings beside a file that says the new ones.
+                ServerSettingsMapper.ApplyTo(settings, before);
+                throw;
+            }
+
             var changed = ServerSettingsMapper.ChangedSections(before, ServerSettingsMapper.ToDto(settings));
 
             // Not with the token of the request: once the file is written, the services have to follow it whether

@@ -20,6 +20,8 @@ namespace De.Hochstaetter.HomeAutomationServer.Models.Settings;
 /// </remarks>
 public sealed class SettingsReaction<TOptions> : IDisposable
 {
+    private static readonly TimeSpan disposeTimeout = TimeSpan.FromSeconds(30);
+
     private readonly SemaphoreSlim gate = new(1, 1);
     private readonly ILogger logger;
     private readonly string name;
@@ -77,10 +79,29 @@ public sealed class SettingsReaction<TOptions> : IDisposable
         }
     }
 
-    /// <summary>The settings are not listened to any more. A reaction that is running finishes; one that is waiting does nothing.</summary>
+    /// <summary>
+    /// The settings are not listened to any more. A reaction that is running is waited for, one that is waiting
+    /// does nothing: whoever disposes this is a service about to stop for good, and a start of it that is still
+    /// under way would otherwise finish behind that stop and leave a listener or a timer nobody ends.
+    /// </summary>
     public void Dispose()
     {
+        if (isDisposed)
+        {
+            return;
+        }
+
         isDisposed = true;
         subscription?.Dispose();
+
+        // Not for ever: a start that hangs must not keep the server from shutting down.
+        if (gate.Wait(disposeTimeout))
+        {
+            gate.Release();
+        }
+        else if (logger.IsEnabled(LogLevel.Warning))
+        {
+            logger.LogWarning("{Service} was still taking up changed settings after {Seconds:N0} s when it was stopped", name, disposeTimeout.TotalSeconds);
+        }
     }
 }

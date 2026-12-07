@@ -76,8 +76,7 @@ public sealed class WattPilotDataCollector(
 
         // What was published of them, the charger and its update message alike, so that a charger the settings
         // no longer name does not stay behind for every client that connects.
-        var devices = dataControlService.Entities.Where(e => e.Value.Device is WattPilot or WattPilotUpdate).Select(e => e.Key).ToList();
-        await dataControlService.RemoveAsync(devices, token).ConfigureAwait(false);
+        await dataControlService.RemoveWhereAsync(d => d.Device is WattPilot or WattPilotUpdate, token).ConfigureAwait(false);
     }
 
     private void OnUpdate(object? sender, WattPilotUpdateEventArgs e)
@@ -132,6 +131,15 @@ public sealed class WattPilotDataCollector(
             // the watchdog must not take a connection that is still being set up for one that has gone quiet.
             state.LastMessageReceived = start;
             await service.StartAsync(connection).ConfigureAwait(false);
+
+            if (!services.ContainsKey(service))
+            {
+                // Stopped while it was connecting: StopAsync found nothing to close then, and the connection that
+                // has just come up belongs to a service nobody holds any more.
+                await service.StopAsync().ConfigureAwait(false);
+                return;
+            }
+
             logger.LogInformation("Connection to WattPilot '{WattPilot}' established in {Duration:N0} ms", service.WattPilot?.DisplayName, (DateTime.UtcNow - start).TotalMilliseconds);
         }
         catch (Exception ex)

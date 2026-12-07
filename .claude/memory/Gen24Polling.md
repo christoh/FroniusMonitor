@@ -82,7 +82,10 @@ the entries of the previous run behind for good. Such a restart is no longer rar
 starts again whenever the settings dialog changes the inverter connections or the polling settings
 (`ServerSettings.LiveReload.md`), and `StopAsync` therefore also withdraws its `Gen24System`s from
 `IDataControlService` once the loops have ended. It does not dispose the `CancellationTokenSource` it cancelled:
-a round that is still finishing reads its `Token`.
+a round that is still finishing reads its `Token`. And it no longer passes on the exception of a loop that ended
+badly: `Update` caught `TaskCanceledException` while `token.ThrowIfCancellationRequested()` throws the base
+`OperationCanceledException`, the faulted task made `StopAsync` throw before it had cleared anything, and every
+later `StartAsync` threw again. `Update` catches `OperationCanceledException` now and `StopAsync` logs the rest.
 
 `Gen24DataCollectorTests` starts a real collector for a second to show it, because there is no round without one.
 It points the connection at `http://` - not a URL an `HttpClient` can be built for - so every read fails at once,

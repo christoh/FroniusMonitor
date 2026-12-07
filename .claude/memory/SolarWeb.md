@@ -279,7 +279,10 @@ stale without an error - the log says
 `The Solar.web login failed and is not tried again until the Solar.web settings change or the server is restarted`.
 **A start on another account drops the session** (`ISolarWebClient.ForgetSession`: the cookies are expired and the
 consumer devices forgotten; account = address, user name and password): the client is a singleton with one cookie
-jar, and the old account's cookies would go on showing its PV systems. `LiveServiceSettingsTests`. When a day stays incomplete
+jar, and the old account's cookies would go on showing its PV systems. `LiveServiceSettingsTests`.
+**`StopAsync` ends the tick that is under way** (per-run `CancellationTokenSource`, then it waits for
+`tickSemaphore`): a tick is two dozen requests with the settings it started with, and left running it would log
+in again with the old account after the session was dropped, or set the login failure the start has just cleared. When a day stays incomplete
 again, read the server log for that line, for `Solar.web is left alone until`, and for the `, not complete yet`
 notes, before looking at the code.
 
