@@ -101,12 +101,16 @@ greets a new connection with every device it has, and a message for an unregiste
 `StopAsync` of the gate only stops following; the update service disposes the connection itself afterwards.
 `ConnectionGateTests` drive all of it with counters and a `FakeVisibilityService`, with 150 ms delays.
 
+When the last connection closes, the server pauses GEN24 and FRITZ!Box polling. The next connection gets
+the cached greeting and triggers new reads immediately ([[Gen24Polling]]). Other clients joining while polling
+is active get the usual greeting without resetting the intervals.
+
 ### What the catch-up fetches, and why not everything
 
 | Device | How the server pushes | On reconnect |
 |---|---|---|
 | Gen24 inverters | the whole device on every poll, and the whole of every device as the greeting of a new connection | nothing to do |
-| Fritz!Box devices, and the boxes themselves | the whole device when it has changed (since 2026-10-24, see `FritzBox.SmartHome.md`; the boxes since 2026-12-13, see `FritzBox.Router.md`), and the whole of every device as the greeting of a new connection | nothing to do: the greeting carries whatever changed while the connection was down |
+| Fritz!Box devices, and the boxes themselves | the whole device when it has changed (since 2026-10-24, see `FritzBox.SmartHome.md`; the boxes since 2026-12-13, see `FritzBox.Router.md`), and the whole of every device as the greeting of a new connection | nothing to do, the greeting and subsequent updates cover changes |
 | Wattpilot | a `WattPilotUpdate` delta when a property changes | `GET` all Wattpilots |
 | Toshiba air conditioners | the whole device, but only when something changes | `GET` all Toshiba devices |
 | Price data (`EnergyChartData`) | the whole span, a few times a day when it changes | `GET` the live data |
@@ -157,5 +161,3 @@ did not register one), and `IsShown` then stays true, so nothing changes for a v
   connection is up. That is what makes the catch-up unnecessary for the pushed-whole devices and keeps every
   binding truthful the moment a window is restored.
 - `MainViewModel` knows nothing of any of this; login and logout call `StartAsync` / `StopAsync` as before.
-- The server is untouched. Its greeting on connect was already what a reconnecting client needs for the
-  pushed-whole devices.

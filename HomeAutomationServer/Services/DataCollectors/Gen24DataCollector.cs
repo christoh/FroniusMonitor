@@ -4,21 +4,12 @@ public sealed class Gen24DataCollector(
     ILogger<Gen24DataCollector> logger,
     IOptionsMonitor<Gen24DataCollectorParameters> options,
     IDataControlService dataControlService,
+    DevicePolling polling,
     SettingsChangeTracker? tracker = null
 ) : IHomeAutomationRunner, IGen24ConfigRefresher, IAsyncDisposable
 {
-    /// <summary>
-    /// The round of each loop that is currently in flight, one entry per inverter, so that
-    /// <see cref="StopAsync"/> can wait for them.
-    /// </summary>
-    /// <remarks>
-    /// Keyed by the <see cref="Gen24System"/> for the same reason as <see cref="configReadRequests"/>, and this
-    /// is where it went wrong before: they were keyed by <see cref="WebConnection"/>, which does not compare by
-    /// value, while <see cref="Update"/> puts a fresh clone of it in as the key on every round. So no round ever
-    /// replaced the entry of the one before it - each one left another entry behind, holding a task that had
-    /// finished, for as long as the server ran, and <see cref="StopAsync"/> then waited on all of them.
-    /// </remarks>
-    private readonly ConcurrentDictionary<Gen24System, Task> runningSensorTasks = new(), runningConfigTasks = new();
+    private readonly List<Task> runningTasks = [];
+    internal Func<IGen24Service> CreateService { get; init; } = IoC.Get<IGen24Service>;
 
     /// <summary>
     /// One per inverter, so that a setting just written can be read back without waiting out
@@ -57,7 +48,10 @@ public sealed class Gen24DataCollector(
         }
         catch (Exception ex)
         {
-            logger.LogError(ex, "Could not properly stop {ServiceName}", GetType().Name);
+            if (logger.IsEnabled(LogLevel.Error))
+            {
+                logger.LogError(ex, "Could not properly stop {ServiceName}", GetType().Name);
+            }
         }
     }
 
@@ -71,13 +65,16 @@ public sealed class Gen24DataCollector(
         }
         catch (Exception ex)
         {
-            logger.LogError(ex, "Could not properly stop {ServiceName}", GetType().Name);
+            if (logger.IsEnabled(LogLevel.Error))
+            {
+                logger.LogError(ex, "Could not properly stop {ServiceName}", GetType().Name);
+            }
         }
     }
 
     public async Task StartAsync(CancellationToken token = default)
     {
-        await StopAsync(token);
+        await StopAsync(token).ConfigureAwait(false);
 
         // The connections and the polling intervals alike: the collector starts again on either, which also cuts
         // short a wait for a config read that was begun on the interval before.
@@ -86,17 +83,28 @@ public sealed class Gen24DataCollector(
 
         foreach (var connection in Connections)
         {
-            var gen24Service = IoC.Get<IGen24Service>();
+            var gen24Service = CreateService();
             gen24Service.Connection = connection;
             var gen24System = new Gen24System { Service = gen24Service };
-            var semaphore = new SemaphoreSlim(1, 1);
-            configReadRequests[gen24System] = new ReadNowRequest();
-            logger.LogInformation("Adding Gen24 inverter {WebConnection}", connection);
+            var request = new ReadNowRequest();
+            configReadRequests[gen24System] = request;
+            if (logger.IsEnabled(LogLevel.Information))
+            {
+                logger.LogInformation("Adding Gen24 inverter {WebConnection}", connection);
+            }
 
-            // One per loop, handed down through the rounds the way the semaphore is, so that an inverter which is
-            // simply switched off does not write the same stack trace on every one of them.
-            runningSensorTasks[gen24System] = Update(gen24System, semaphore, new RepeatedFailure(reminderInterval));
-            runningConfigTasks[gen24System] = UpdateConfig(gen24System, semaphore, new RepeatedFailure(reminderInterval));
+            var sensorFailures = new RepeatedFailure(reminderInterval);
+            var configFailures = new RepeatedFailure(reminderInterval);
+            runningTasks.Add(polling.RunAsync(async active =>
+            {
+                // The initial read covers writes received while idle. A write during the read still wakes UpdateConfig.
+                await request.WaitAsync(TimeSpan.Zero, active).ConfigureAwait(false);
+                using var semaphore = new SemaphoreSlim(1, 1);
+                await Task.WhenAll(
+                    Update(gen24System, semaphore, sensorFailures, active),
+                    UpdateConfig(gen24System, semaphore, request, configFailures, active)
+                ).ConfigureAwait(false);
+            }, tokenSource.Token));
         }
     }
 
@@ -110,11 +118,19 @@ public sealed class Gen24DataCollector(
 
         if (inverter is null || !configReadRequests.TryGetValue(inverter, out var request))
         {
-            logger.LogDebug("Asked to read the config of {DeviceId} now, which this collector does not poll", deviceId);
+            if (logger.IsEnabled(LogLevel.Debug))
+            {
+                logger.LogDebug("Asked to read the config of {DeviceId} now, which this collector does not poll", deviceId);
+            }
+
             return;
         }
 
-        logger.LogInformation("Reading the config of {Entity} now: something was just written to it", inverter.DisplayName);
+        if (logger.IsEnabled(LogLevel.Information))
+        {
+            logger.LogInformation("Config refresh requested after a write to {Entity}", inverter.DisplayName);
+        }
+
         request.Request();
     }
 
@@ -123,11 +139,10 @@ public sealed class Gen24DataCollector(
         if (tokenSource != null)
         {
             await tokenSource.CancelAsync().ConfigureAwait(false);
-            await Task.Delay(TimeSpan.FromSeconds(0.2), token).ConfigureAwait(false);
 
             try
             {
-                await Task.WhenAll(runningConfigTasks.Values.Concat(runningSensorTasks.Values)).ConfigureAwait(false);
+                await Task.WhenAll(runningTasks).ConfigureAwait(false);
             }
             catch (Exception ex)
             {
@@ -146,11 +161,9 @@ public sealed class Gen24DataCollector(
             request.Dispose();
         }
 
-        // All three are keyed by the inverters of the run that has just stopped, and StartAsync builds new ones.
-        // Without this, every restart would leave the entries of the previous run behind for good.
         configReadRequests.Clear();
-        runningSensorTasks.Clear();
-        runningConfigTasks.Clear();
+        runningTasks.Clear();
+        tokenSource?.Dispose();
         tokenSource = null;
 
         // After the loops have ended, so that none of them publishes its inverter again behind this. An inverter
@@ -158,174 +171,129 @@ public sealed class Gen24DataCollector(
         await dataControlService.RemoveWhereAsync(d => d.Device is Gen24System, token).ConfigureAwait(false);
     }
 
-    private async Task Update(Gen24System gen24System, SemaphoreSlim semaphore, RepeatedFailure failures)
+    private async Task Update(Gen24System gen24System, SemaphoreSlim semaphore, RepeatedFailure failures, CancellationToken token)
     {
-        var start = DateTime.UtcNow;
-
-        if (tokenSource == null)
+        // Cached devices survive an idle period. Always refresh their configuration before the first sensor read.
+        var refreshConfig = true;
+        while (!token.IsCancellationRequested)
         {
-            return;
-        }
-
-        try
-        {
-            var token = tokenSource?.Token ?? throw new TaskCanceledException();
-
+            var start = DateTime.UtcNow;
             try
             {
-                if (gen24System.Config is null)
+                if (refreshConfig || gen24System.Config == null)
                 {
-                    try
-                    {
-                        gen24System.Config = await ReadGen24Config(gen24System, semaphore, token).ConfigureAwait(false);
-                    }
-                    catch (Exception ex) when (ex is not TaskCanceledException)
-                    {
-                        failures.Log(logger, ex, "read the config", Gen24, gen24System.Service.Connection);
-                        return;
-                    }
+                    gen24System.Config = await ReadGen24Config(gen24System, semaphore, token).ConfigureAwait(false);
+                    refreshConfig = false;
                 }
 
-                try
+                if (gen24System.Config?.Components is { } components)
                 {
-                    if (gen24System.Config?.Components is not null)
+                    token.ThrowIfCancellationRequested();
+                    var sensors = gen24System.Service.GetFroniusData(components, token);
+                    var standby = gen24System.Service.GetInverterStandByStatus(token).AsTask();
+                    await Task.WhenAll(sensors, standby).ConfigureAwait(false);
+                    token.ThrowIfCancellationRequested();
+                    gen24System.Sensors = await sensors.ConfigureAwait(false);
+                    gen24System.Sensors.StandByStatus = await standby.ConfigureAwait(false);
+
+                    dataControlService.AddOrUpdate(new ManagedDevice(gen24System, gen24System.Service.Connection, typeof(IGen24Service)));
+                    failures.LogRecovery(logger, "read the sensors", Gen24, gen24System.Service.Connection);
+                    if (logger.IsEnabled(LogLevel.Debug))
                     {
-                        var sensorsTask = gen24System.Service.GetFroniusData(gen24System.Config.Components, token);
-                        var standByStatusTask = gen24System.Service.GetInverterStandByStatus(token);
-                        gen24System.Sensors = await sensorsTask.ConfigureAwait(false);
-                        gen24System.Sensors.StandByStatus = await standByStatusTask.ConfigureAwait(false);
-
-                        dataControlService.AddOrUpdate(new ManagedDevice(gen24System, gen24System.Service.Connection, typeof(IGen24Service)));
-
-                        failures.LogRecovery(logger, "read the sensors", Gen24, gen24System.Service.Connection);
                         logger.LogDebug("{Entity} sensors updated in {Duration:N0} ms", gen24System.DisplayName, (DateTime.UtcNow - start).TotalMilliseconds);
-
-                        if (gen24System.Sensors?.PrimaryPowerMeter?.DataTime != null)
-                        {
-                            var fileName = Path.Combine(Parameters.LogDirectory, @$"EnergyHistory-{gen24System.Sensors.PrimaryPowerMeter.SerialNumber}.log");
-
-                            if (gen24System.Sensors.PrimaryPowerMeter.DataTime - lastLogTime >= TimeSpan.FromMinutes(2) && gen24System.Sensors.PrimaryPowerMeter.DataTime.Value.Minute % 5 == 0)
-                            {
-                                var item = new SmartMeterCalibrationHistoryItem
-                                {
-                                    CalibrationDate = gen24System.Sensors.PrimaryPowerMeter.DataTime ?? DateTime.UtcNow,
-                                    EnergyRealConsumed = gen24System.Sensors.PrimaryPowerMeter.EnergyActiveConsumed ?? double.NaN,
-                                    EnergyRealProduced = gen24System.Sensors.PrimaryPowerMeter.EnergyActiveProduced ?? double.NaN,
-                                    ConsumedOffset = double.NaN,
-                                    ProducedOffset = double.NaN,
-                                };
-
-                                List<SmartMeterCalibrationHistoryItem>? history = null;
-
-                                var serializer = new XmlSerializer(typeof(List<SmartMeterCalibrationHistoryItem>));
-
-                                if (File.Exists(fileName))
-                                {
-                                    try
-                                    {
-                                        await using var inStream = new FileStream(fileName, FileMode.Open, FileAccess.Read, FileShare.Read);
-                                        history = (List<SmartMeterCalibrationHistoryItem>?)serializer.Deserialize(inStream);
-                                    }
-                                    catch (Exception) { /**/ }
-                                }
-
-                                history ??= [];
-
-                                if (history.Count >= 5000)
-                                {
-                                    history.RemoveAt(0);
-                                }
-
-                                history.Add(item);
-
-                                await using var stream = new FileStream(fileName, FileMode.Create, FileAccess.Write, FileShare.None);
-                                await using var writer = new XmlTextWriter(stream, Encoding.UTF8);
-                                writer.Indentation = 4;
-                                writer.Formatting = Formatting.Indented;
-                                serializer.Serialize(writer, history.ToList());
-                                lastLogTime = gen24System.Sensors.PrimaryPowerMeter.DataTime ?? DateTime.UtcNow;
-                            }
-                        }
                     }
-                }
-                catch (Exception ex) when (ex is not TaskCanceledException)
-                {
-                    // It said "read the config" here too, which it was not: the config is read above.
-                    failures.Log(logger, ex, "read the sensors", Gen24, gen24System.Service.Connection);
+
+                    await RecordHistoryAsync(gen24System).ConfigureAwait(false);
                 }
             }
-            finally
+            catch (Exception ex)
             {
-                var duration = DateTime.UtcNow - start;
-                var waitTime = Math.Max(0, (Parameters.RefreshRate - duration).TotalMilliseconds);
-                await Task.Delay((int)waitTime, token).ConfigureAwait(false);
                 token.ThrowIfCancellationRequested();
-                var connection = gen24System.Service.Connection;
-                gen24System.Service.Connection = (connection?.Clone()) as WebConnection;
-                runningSensorTasks[gen24System] = Update(gen24System, semaphore, failures);
-            }
-        }
-        catch (OperationCanceledException ex)
-        {
-            // OperationCanceledException and not only its TaskCanceledException: ThrowIfCancellationRequested
-            // above throws the base type, and uncaught it faulted the loop the moment the collector was stopped.
-            if (logger.IsEnabled(LogLevel.Information))
-            {
-                logger.LogInformation(ex, "Updating {WebConnection} sensors stopped", gen24System.Service.Connection);
+                failures.Log(logger, ex, refreshConfig || gen24System.Config == null ? "read the config" : "read the sensors", Gen24, gen24System.Service.Connection);
             }
 
-            semaphore.Dispose();
+            var wait = Parameters.RefreshRate - (DateTime.UtcNow - start);
+            await Task.Delay(wait > TimeSpan.Zero ? wait : TimeSpan.Zero, token).ConfigureAwait(false);
+            gen24System.Service.Connection = gen24System.Service.Connection?.Clone() as WebConnection;
         }
     }
 
-    private async Task UpdateConfig(Gen24System gen24System, SemaphoreSlim semaphore, RepeatedFailure failures)
+    private async Task RecordHistoryAsync(Gen24System gen24System)
     {
-        if (tokenSource == null)
+        if (gen24System.Sensors?.PrimaryPowerMeter?.DataTime != null)
         {
-            return;
-        }
+            var fileName = Path.Combine(Parameters.LogDirectory, @$"EnergyHistory-{gen24System.Sensors.PrimaryPowerMeter.SerialNumber}.log");
 
-        var token = tokenSource?.Token ?? throw new TaskCanceledException();
-
-        var startTime = DateTime.UtcNow;
-
-        try
-        {
-            // Not a plain delay: whoever writes a setting to this inverter asks for the next read through
-            // ReadConfigNow, and that has to cut the wait short - see ReadNowRequest. Inside the try, because
-            // this is where the collector spends nearly all of its time and so where a stop nearly always
-            // arrives; outside it, a stop faulted the task and StopAsync threw while waiting for it.
-            var request = configReadRequests.GetOrAdd(gen24System, _ => new ReadNowRequest());
-            var wasAskedFor = await request.WaitAsync(Parameters.ConfigRefreshRate, token).ConfigureAwait(false);
-            startTime = DateTime.UtcNow;
-
-            gen24System.Config = await ReadGen24Config(gen24System, semaphore, token).ConfigureAwait(false);
-
-            if (gen24System.Config?.Versions?.SerialNumber != null)
+            if (gen24System.Sensors.PrimaryPowerMeter.DataTime - lastLogTime >= TimeSpan.FromMinutes(2) && gen24System.Sensors.PrimaryPowerMeter.DataTime.Value.Minute % 5 == 0)
             {
-                dataControlService.AddOrUpdate(new ManagedDevice(gen24System, gen24System.Service.Connection, typeof(IGen24Service)));
+                var item = new SmartMeterCalibrationHistoryItem
+                {
+                    CalibrationDate = gen24System.Sensors.PrimaryPowerMeter.DataTime ?? DateTime.UtcNow,
+                    EnergyRealConsumed = gen24System.Sensors.PrimaryPowerMeter.EnergyActiveConsumed ?? double.NaN,
+                    EnergyRealProduced = gen24System.Sensors.PrimaryPowerMeter.EnergyActiveProduced ?? double.NaN,
+                    ConsumedOffset = double.NaN,
+                    ProducedOffset = double.NaN,
+                };
 
-                failures.LogRecovery(logger, "read the config", Gen24, gen24System.Service.Connection);
+                List<SmartMeterCalibrationHistoryItem>? history = null;
 
-                logger.LogInformation("{Entity} config updated in {Duration:N0} ms{OnRequest}", gen24System.DisplayName,
-                    (DateTime.UtcNow - startTime).TotalMilliseconds, wasAskedFor ? " on request" : string.Empty);
+                var serializer = new XmlSerializer(typeof(List<SmartMeterCalibrationHistoryItem>));
+
+                if (File.Exists(fileName))
+                {
+                    try
+                    {
+                        await using var inStream = new FileStream(fileName, FileMode.Open, FileAccess.Read, FileShare.Read);
+                        history = (List<SmartMeterCalibrationHistoryItem>?)serializer.Deserialize(inStream);
+                    }
+                    catch (Exception) { /**/ }
+                }
+
+                history ??= [];
+
+                if (history.Count >= 5000)
+                {
+                    history.RemoveAt(0);
+                }
+
+                history.Add(item);
+
+                await using var stream = new FileStream(fileName, FileMode.Create, FileAccess.Write, FileShare.None);
+                await using var writer = new XmlTextWriter(stream, Encoding.UTF8);
+                writer.Indentation = 4;
+                writer.Formatting = Formatting.Indented;
+                serializer.Serialize(writer, history.ToList());
+                lastLogTime = gen24System.Sensors.PrimaryPowerMeter.DataTime ?? DateTime.UtcNow;
             }
         }
-        catch (OperationCanceledException ex) when (token.IsCancellationRequested)
+    }
+
+    private async Task UpdateConfig(Gen24System gen24System, SemaphoreSlim semaphore, ReadNowRequest request, RepeatedFailure failures, CancellationToken token)
+    {
+        while (!token.IsCancellationRequested)
         {
-            // A stop, not a failure. TaskCanceledException from a delay and OperationCanceledException from a
-            // semaphore both land here, which the old check for TaskCanceledException alone did not.
-            logger.LogInformation(ex, "Updating {WebConnection} config stopped", gen24System.Service.Connection);
-        }
-        catch (Exception ex)
-        {
-            failures.Log(logger, ex, "read the config", Gen24, gen24System.Service.Connection);
-        }
-        finally
-        {
-            if (!token.IsCancellationRequested)
+            var wasAskedFor = await request.WaitAsync(Parameters.ConfigRefreshRate, token).ConfigureAwait(false);
+            var startTime = DateTime.UtcNow;
+            try
             {
-                runningConfigTasks[gen24System] = UpdateConfig(gen24System, semaphore, failures);
+                token.ThrowIfCancellationRequested();
+                gen24System.Config = await ReadGen24Config(gen24System, semaphore, token).ConfigureAwait(false);
+                if (gen24System.Config?.Versions?.SerialNumber != null)
+                {
+                    dataControlService.AddOrUpdate(new ManagedDevice(gen24System, gen24System.Service.Connection, typeof(IGen24Service)));
+                    failures.LogRecovery(logger, "read the config", Gen24, gen24System.Service.Connection);
+
+                    if (logger.IsEnabled(LogLevel.Information))
+                    {
+                        logger.LogInformation("{Entity} config updated in {Duration:N0} ms{OnRequest}", gen24System.DisplayName,
+                            (DateTime.UtcNow - startTime).TotalMilliseconds, wasAskedFor ? " on request" : string.Empty);
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                token.ThrowIfCancellationRequested();
+                failures.Log(logger, ex, "read the config", Gen24, gen24System.Service.Connection);
             }
         }
     }
@@ -351,8 +319,9 @@ public sealed class Gen24DataCollector(
             // ReSharper restore UnusedVariable
 #endif
 
-            var result= Gen24Config.Parse(versionsToken, componentsToken, configToken);
-            result.BatterySettings?.SocMinPreserve = (await gen24System.Service.GetSystemPreservation(token))?.MinSoc;
+            var result = Gen24Config.Parse(versionsToken, componentsToken, configToken);
+            result.BatterySettings?.SocMinPreserve = (await gen24System.Service.GetSystemPreservation(token).ConfigureAwait(false))?.MinSoc;
+            token.ThrowIfCancellationRequested();
             return result;
         }
         finally

@@ -97,7 +97,8 @@ and a box that once left one out would appear under another id - which a client 
 - **A box that stops answering stays, marked `IsPresent = false`, with the addresses it had**, published once; one
   that never answered is not published. The client then paints the card's frame as a fault. Marking it absent is
   guarded on its own, because it runs where a failure has just been dealt with.
-- **The loop runs for every connection and cannot be switched off.** A box reached through
+- **The first SignalR connection triggers a read for every configured box.** The last disconnect pauses
+  polling without marking the box absent. There is no per-box switch. While connected, a box reached through
   `https://fritzbox.hochstaetter.de`, or one with the UPnP status information off, is asked every 10 s and logs one
   error, then a reminder once an hour (`RepeatedFailure`). Accepted on 2026-12-13; a switch per connection would need
   the settings dialog.

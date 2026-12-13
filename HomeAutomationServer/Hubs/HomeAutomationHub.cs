@@ -7,7 +7,7 @@ using Microsoft.AspNetCore.SignalR;
 
 namespace De.Hochstaetter.HomeAutomationServer.Hubs;
 
-public class HomeAutomationHub(IDataControlService controlService, IWattPilotServices wattPilots, IToshibaHvacService toshibaHvac, ILogger<HomeAutomationHub> logger) : Hub
+public class HomeAutomationHub(IDataControlService controlService, IWattPilotServices wattPilots, IToshibaHvacService toshibaHvac, DevicePolling polling, ILogger<HomeAutomationHub> logger) : Hub
 {
     /// <summary>
     /// How long an air conditioner is given to echo a command. The WPF app waited the same ten seconds before it
@@ -37,6 +37,15 @@ public class HomeAutomationHub(IDataControlService controlService, IWattPilotSer
         {
             await Clients.Caller.SendAsync(e.Value.Device.GetType().Name, e.Key, e.Value.Device).ConfigureAwait(false);
         }
+
+        // Register after the greeting so the first refresh reaches the right group and follows cached values.
+        polling.Connect(Context.ConnectionId);
+    }
+
+    public override async Task OnDisconnectedAsync(Exception? exception)
+    {
+        await polling.DisconnectAsync(Context.ConnectionId).ConfigureAwait(false);
+        await base.OnDisconnectedAsync(exception).ConfigureAwait(false);
     }
 
     /// <summary>

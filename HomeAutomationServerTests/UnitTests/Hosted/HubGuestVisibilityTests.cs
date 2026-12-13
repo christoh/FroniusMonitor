@@ -1,11 +1,13 @@
 using System.Collections.Concurrent;
 using System.Text.Json;
+using System.Threading.Channels;
 using De.Hochstaetter.Fronius.Models;
 using De.Hochstaetter.Fronius.Models.Gen24;
 using De.Hochstaetter.Fronius.Services;
 using De.Hochstaetter.HomeAutomationServer.Hubs;
 using De.Hochstaetter.HomeAutomationServer.Models.Authorization;
 using De.Hochstaetter.HomeAutomationServer.Services;
+using De.Hochstaetter.HomeAutomationServer.Services.DataCollectors;
 using De.Hochstaetter.HomeAutomationServerTests.UnitTests.Fakes;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
@@ -77,6 +79,51 @@ public sealed class HubGuestVisibilityTests : IAsyncLifetime
     }
 
     public async ValueTask DisposeAsync() => await app.DisposeAsync();
+
+    [Fact]
+    public async Task Polling_follows_the_first_and_last_hub_connection_including_guests()
+    {
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        stop.CancelAfter(TimeSpan.FromSeconds(15));
+        var polling = app.Services.GetRequiredService<DevicePolling>();
+        var transitions = Channel.CreateUnbounded<bool>();
+        var worker = polling.RunAsync(async active =>
+        {
+            transitions.Writer.TryWrite(true);
+            try
+            {
+                await Task.Delay(Timeout.Infinite, active);
+            }
+            finally
+            {
+                transitions.Writer.TryWrite(false);
+            }
+        }, stop.Token);
+
+        try
+        {
+            Assert.False(transitions.Reader.TryRead(out _));
+            await using (var eve = await Connect(guest))
+            {
+                Assert.True(await transitions.Reader.ReadAsync(stop.Token));
+                await using (var bob = await Connect(member))
+                {
+                    await bob.WaitFor(nameof(FritzBoxRouter), 1);
+                }
+
+                Assert.False(transitions.Reader.TryRead(out _));
+            }
+
+            Assert.False(await transitions.Reader.ReadAsync(stop.Token));
+            await using var reconnected = await Connect(member);
+            Assert.True(await transitions.Reader.ReadAsync(stop.Token));
+        }
+        finally
+        {
+            await stop.CancelAsync();
+            await worker;
+        }
+    }
 
     [Fact]
     public async Task A_guest_is_greeted_with_the_inverters_and_not_with_the_outlets()

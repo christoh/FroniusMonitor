@@ -3,6 +3,8 @@ paths:
   - HomeAutomationServer/Hubs/**
   - HomeAutomationServer/Program.cs
   - HomeAutomationServer/Services/SignalRDispatcher.cs
+  - HomeAutomationServer/Services/DataControlService.cs
+  - HomeAutomationServer/Services/DataCollectors/DevicePolling.cs
   - HomeAutomationServer/Models/Authorization/DeviceVisibility.cs
   - HomeAutomationServer/Models/Authorization/AuthorizationExtensions.cs
   - HomeAutomationServer/Controllers/Gen24Controller.cs
@@ -55,7 +57,10 @@ clients even if it tries.
   (`All` or the `AllDevicesGroup`, see "What a guest sees") and stays unrestricted. That is the server talking,
   not a client.
 - **Hub lifetime methods.** The filter implements only `InvokeMethodAsync`, so `OnConnectedAsync` keeps the real
-  `Clients` and can still replay the current device list to `Clients.Caller`.
+  `Clients` and replays a snapshot of the device list to `Clients.Caller`. This keeps the list stable across awaits
+  while another connection triggers discovery. After the greeting the hub registers the connection ID with
+  `DevicePolling`. The first connection (guest or member) wakes the GEN24 and FRITZ!Box collectors. The last
+  `OnDisconnectedAsync` pauses them. Group membership still determines who sees the results.
 - **`Hub.Groups`.** Joining or leaving a group sends nothing to anybody, so group membership is not restricted.
 
 ## Writing a new hub method

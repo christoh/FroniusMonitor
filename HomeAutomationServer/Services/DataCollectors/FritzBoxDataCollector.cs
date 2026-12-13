@@ -10,7 +10,8 @@ namespace De.Hochstaetter.HomeAutomationServer.Services.DataCollectors;
 /// </summary>
 /// <remarks>
 /// <para>
-/// <c>SignalRDispatcher</c> sends whatever is published to every client, and the box is polled every
+/// Both loops wait for the first SignalR connection and pause after the last disconnect. While connected,
+/// <c>SignalRDispatcher</c> sends published devices to eligible clients and the smart home is polled every
 /// <see cref="PolledWebConnectionParameterBase.RefreshRate"/> - two seconds. Publishing every device on every poll
 /// sent the same state of a dozen outlets to every client every two seconds. Now the clients only hear of a change,
 /// the way they do of an air conditioner; a client that connects is greeted with every device all the same.
@@ -54,13 +55,14 @@ public sealed class FritzBoxDataCollector : IHomeAutomationRunner, IAsyncDisposa
     private readonly IDataControlService dataControlService;
     private readonly IOptionsMonitor<FritzBoxDataCollectorParameters> options;
     private readonly Func<IFritzBoxService> createService;
+    private readonly DevicePolling polling;
     private readonly SettingsChangeTracker? tracker;
     private readonly List<Box> boxes = [];
     private CancellationTokenSource? tokenSource;
     private SettingsReaction<FritzBoxDataCollectorParameters>? settingsReaction;
 
-    public FritzBoxDataCollector(ILogger<FritzBoxDataCollector> logger, IDataControlService dataControlService, IOptionsMonitor<FritzBoxDataCollectorParameters> options, SettingsChangeTracker? tracker = null)
-        : this(logger, dataControlService, options, IoC.Get<IFritzBoxService>, tracker) { }
+    public FritzBoxDataCollector(ILogger<FritzBoxDataCollector> logger, IDataControlService dataControlService, IOptionsMonitor<FritzBoxDataCollectorParameters> options, DevicePolling polling, SettingsChangeTracker? tracker = null)
+        : this(logger, dataControlService, options, IoC.Get<IFritzBoxService>, polling, tracker) { }
 
     internal FritzBoxDataCollector
     (
@@ -68,6 +70,7 @@ public sealed class FritzBoxDataCollector : IHomeAutomationRunner, IAsyncDisposa
         IDataControlService dataControlService,
         IOptionsMonitor<FritzBoxDataCollectorParameters> options,
         Func<IFritzBoxService> createService,
+        DevicePolling polling,
         SettingsChangeTracker? tracker = null
     )
     {
@@ -75,6 +78,7 @@ public sealed class FritzBoxDataCollector : IHomeAutomationRunner, IAsyncDisposa
         this.dataControlService = dataControlService;
         this.options = options;
         this.createService = createService;
+        this.polling = polling;
         this.tracker = tracker;
     }
 
@@ -100,8 +104,8 @@ public sealed class FritzBoxDataCollector : IHomeAutomationRunner, IAsyncDisposa
             }
 
             var box = new Box(connection, service);
-            box.Task = RunAsync(box, tokenSource.Token);
-            box.RouterTask = RunRouterAsync(box, tokenSource.Token);
+            box.Task = polling.RunAsync(active => RunAsync(box, active), tokenSource.Token);
+            box.RouterTask = polling.RunAsync(active => RunRouterAsync(box, active), tokenSource.Token);
             boxes.Add(box);
         }
     }
@@ -156,25 +160,17 @@ public sealed class FritzBoxDataCollector : IHomeAutomationRunner, IAsyncDisposa
     /// <summary>Reads the box, every interval and soon after a command, until the collector is stopped.</summary>
     private async Task RunAsync(Box box, CancellationToken token)
     {
-        try
+        // The first read already answers any command sent while idle.
+        await box.ReadNow.WaitAsync(TimeSpan.Zero, token).ConfigureAwait(false);
+        while (!token.IsCancellationRequested)
         {
-            while (true)
-            {
-                var start = DateTime.UtcNow;
-                await PollAsync(box, token).ConfigureAwait(false);
-                var wait = Parameters.RefreshRate - (DateTime.UtcNow - start);
+            var start = DateTime.UtcNow;
+            await PollAsync(box, token).ConfigureAwait(false);
+            var wait = Parameters.RefreshRate - (DateTime.UtcNow - start);
 
-                if (await box.ReadNow.WaitAsync(wait > TimeSpan.Zero ? wait : TimeSpan.Zero, token).ConfigureAwait(false))
-                {
-                    await Task.Delay(CommandEchoDelay, token).ConfigureAwait(false);
-                }
-            }
-        }
-        catch (OperationCanceledException) when (token.IsCancellationRequested)
-        {
-            if (logger.IsEnabled(LogLevel.Information))
+            if (await box.ReadNow.WaitAsync(wait > TimeSpan.Zero ? wait : TimeSpan.Zero, token).ConfigureAwait(false))
             {
-                logger.LogInformation("Stopped Fritz!Box {WebConnection}", box.Connection);
+                await Task.Delay(CommandEchoDelay, token).ConfigureAwait(false);
             }
         }
     }
@@ -193,10 +189,12 @@ public sealed class FritzBoxDataCollector : IHomeAutomationRunner, IAsyncDisposa
         try
         {
             list = await box.Service.GetDevices(token).ConfigureAwait(false);
+            token.ThrowIfCancellationRequested();
             changed = Publish(box, list.Devices);
         }
-        catch (Exception ex) when (!token.IsCancellationRequested)
+        catch (Exception ex)
         {
+            token.ThrowIfCancellationRequested();
             box.Failures.Log(logger, ex, "read the smart home", FritzBox, box.Connection);
             return;
         }
@@ -212,19 +210,12 @@ public sealed class FritzBoxDataCollector : IHomeAutomationRunner, IAsyncDisposa
     /// <summary>Reads the box itself, every <see cref="FritzBoxDataCollectorParameters.RouterRefreshRate"/>, until the collector is stopped.</summary>
     private async Task RunRouterAsync(Box box, CancellationToken token)
     {
-        try
+        while (!token.IsCancellationRequested)
         {
-            while (true)
-            {
-                var start = DateTime.UtcNow;
-                await PollRouterAsync(box, token).ConfigureAwait(false);
-                var wait = Parameters.RouterRefreshRate - (DateTime.UtcNow - start);
-                await Task.Delay(wait > TimeSpan.Zero ? wait : TimeSpan.Zero, token).ConfigureAwait(false);
-            }
-        }
-        catch (OperationCanceledException) when (token.IsCancellationRequested)
-        {
-            // Stopped. The smart-home loop of the same box says so in the log.
+            var start = DateTime.UtcNow;
+            await PollRouterAsync(box, token).ConfigureAwait(false);
+            var wait = Parameters.RouterRefreshRate - (DateTime.UtcNow - start);
+            await Task.Delay(wait > TimeSpan.Zero ? wait : TimeSpan.Zero, token).ConfigureAwait(false);
         }
     }
 
@@ -237,10 +228,13 @@ public sealed class FritzBoxDataCollector : IHomeAutomationRunner, IAsyncDisposa
     {
         try
         {
-            PublishRouter(box, await box.Service.GetRouter(token).ConfigureAwait(false));
+            var router = await box.Service.GetRouter(token).ConfigureAwait(false);
+            token.ThrowIfCancellationRequested();
+            PublishRouter(box, router);
         }
-        catch (Exception ex) when (!token.IsCancellationRequested)
+        catch (Exception ex)
         {
+            token.ThrowIfCancellationRequested();
             box.RouterFailures.Log(logger, ex, ReadRouter, FritzBox, box.Connection);
             PublishAbsent(box);
             return;

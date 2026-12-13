@@ -14,6 +14,7 @@ paths:
   - HomeAutomationServerTests/UnitTests/FritzBoxSmartHomeServiceTests.cs
   - HomeAutomationServerTests/UnitTests/Fakes/FritzBoxSmartHomeFixtures.cs
   - HomeAutomationServerTests/UnitTests/Fakes/FakeFritzBox.cs
+  - HomeAutomationServer/Services/DataCollectors/DevicePolling.cs
   - HomeAutomationServer/Services/DataCollectors/FritzBoxDataCollector.cs
   - HomeAutomationServerTests/UnitTests/FritzBoxDataCollectorTests.cs
   - HomeAutomationServerTests/SystemTests/FritzBoxSystemTests.cs
@@ -95,7 +96,9 @@ Since 2026-12-13 the service also answers `IFritzBoxService.GetRouter`: the box 
 
 ## How the HA server polls: `FritzBoxDataCollector`
 
-- **One loop per box**, every `RefreshRate`, which `Program.cs` sets to 2 s.
+- **One smart-home loop per box** reads immediately on the first SignalR connection and then every `RefreshRate`
+  (2 s by default). The last disconnect pauses this loop and the router loop, preserving the published devices.
+  The first read after idle covers any commands sent while idle. See [[Gen24Polling]] for the shared `DevicePolling` service.
 - **A device is published only when its JSON differs from what was last published.** The JSON is what a client
   would see, so "changed" means changed for a client. `SignalRDispatcher` pushes what is published, so the clients
   hear of changes only. A new connection is still greeted with every device (`HomeAutomationHub.OnConnectedAsync`),
@@ -106,7 +109,7 @@ Since 2026-12-13 the service also answers `IFritzBoxService.GetRouter`: the box 
     again.
   - When every poll replaced the instance, the lock went with it. Now a command that changes nothing (switching on
     an outlet that is on) would have locked the device for good without the copy.
-- **A command reads the box again a second later.** `IFritzBoxService.CommandSent` fires after a command, and the
+- **While connected, a command reads the box again a second later.** `IFritzBoxService.CommandSent` fires after a command, and the
   collector then reads after `CommandEchoDelay` (1 s) instead of at the end of the interval, through a
   `ReadNowRequest` (`Gen24Polling.md`).
 - **A device the box no longer lists is withdrawn** (`DeviceAction.Delete`). Before 1.2, it stayed until the server

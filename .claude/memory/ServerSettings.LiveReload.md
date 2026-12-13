@@ -102,9 +102,8 @@ restricted to `RestartOnly`. An address changed and changed back needs no restar
   the service up before it publishes or reconnects, and again after a connect - a service stopped while it was
   connecting is stopped once more. `EnergyDataCollector` and `Ipv4WatchdogService` already waited for theirs.
 - **A loop that faults must not make `StopAsync` throw before it has cleaned up**, or the runner can never start
-  again. `Gen24DataCollector.Update` caught `TaskCanceledException` only, while its
-  `token.ThrowIfCancellationRequested()` throws the base `OperationCanceledException`; it catches that now, and
-  `StopAsync` logs a loop that ended badly instead of passing it on.
+  again. `DevicePolling` handles `OperationCanceledException` on disconnect and on stop, including during an
+  idle wait. `Gen24DataCollector.StopAsync` logs unexpected worker failures and still cleans up.
 - The optional `SettingsChangeTracker? tracker = null` constructor parameter of the collectors is for the tests
   that build them by hand; without it the reaction still runs, only nobody waits for it.
 - Tests: `LiveOptions<TOptions>` (Fakes) builds one service's options from a `Settings` the test changes;

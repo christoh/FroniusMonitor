@@ -16,6 +16,7 @@ public static class SignalRRegistration
     /// </remarks>
     public static ISignalRServerBuilder AddHomeAutomationSignalR(this IServiceCollection services)
     {
+        services.AddSingleton<DevicePolling>();
         services.AddSingleton<ClientToServerOnlyHubFilter>();
 
         return services

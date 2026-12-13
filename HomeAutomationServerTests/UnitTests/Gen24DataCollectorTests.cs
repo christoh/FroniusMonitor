@@ -1,11 +1,17 @@
 using System.Collections;
+using System.Collections.Concurrent;
+using System.Net;
 using System.Reflection;
+using System.Threading.Channels;
 using De.Hochstaetter.Fronius.Contracts;
-using De.Hochstaetter.Fronius.Models;
 using De.Hochstaetter.Fronius.Models.Events;
+using De.Hochstaetter.Fronius.Models.Gen24.Commands;
+using De.Hochstaetter.Fronius.Models.Gen24;
 using De.Hochstaetter.Fronius.Models.Settings;
+using De.Hochstaetter.Fronius.Models;
 using De.Hochstaetter.HomeAutomationServer.Models.Settings;
 using De.Hochstaetter.HomeAutomationServer.Services.DataCollectors;
+using De.Hochstaetter.HomeAutomationServer.Services;
 using De.Hochstaetter.HomeAutomationServerTests.Logging;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -58,18 +64,24 @@ public class Gen24DataCollectorTests
         public void Remove(string id) { }
     }
 
-    private static Gen24DataCollector NewCollector() => new
-    (
-        new Logger<Gen24DataCollector>(new LoggerFactory([new TestOutputLoggerProvider(LogLevel.Warning)])),
-        new FixedOptions<Gen24DataCollectorParameters>(new Gen24DataCollectorParameters
-        {
-            Connections = [new WebConnection { BaseUrl = Nowhere, UserName = "customer", Password = "secret" }],
-            RefreshRate = tick,
-            ConfigRefreshRate = tick,
-            LogDirectory = Path.GetTempPath(),
-        }),
-        new SilentControlService()
-    );
+    private static Gen24DataCollector NewCollector()
+    {
+        var polling = new DevicePolling();
+        polling.Connect("client");
+        return new
+        (
+            new Logger<Gen24DataCollector>(new LoggerFactory([new TestOutputLoggerProvider(LogLevel.Warning)])),
+            new FixedOptions<Gen24DataCollectorParameters>(new Gen24DataCollectorParameters
+            {
+                Connections = [new WebConnection { BaseUrl = Nowhere, UserName = "customer", Password = "secret" }],
+                RefreshRate = tick,
+                ConfigRefreshRate = tick,
+                LogDirectory = Path.GetTempPath(),
+            }),
+            new SilentControlService(),
+            polling
+        );
+    }
 
     private static int CountOf(Gen24DataCollector collector, string fieldName) =>
         ((ICollection)typeof(Gen24DataCollector)
@@ -88,8 +100,7 @@ public class Gen24DataCollectorTests
 
         try
         {
-            Assert.Equal(1, CountOf(collector, "runningSensorTasks"));
-            Assert.Equal(1, CountOf(collector, "runningConfigTasks"));
+            Assert.Equal(1, CountOf(collector, "runningTasks"));
             Assert.Equal(1, CountOf(collector, "configReadRequests"));
         }
         finally
@@ -108,8 +119,119 @@ public class Gen24DataCollectorTests
 
         await collector.StopAsync(TestContext.Current.CancellationToken);
 
-        Assert.Equal(0, CountOf(collector, "runningSensorTasks"));
-        Assert.Equal(0, CountOf(collector, "runningConfigTasks"));
+        Assert.Equal(0, CountOf(collector, "runningTasks"));
         Assert.Equal(0, CountOf(collector, "configReadRequests"));
+    }
+
+    private static Gen24DataCollector WithFakeInverter(DevicePolling polling, IDataControlService control,
+        ILoggerFactory loggerFactory, TimeSpan refresh, TimeSpan configRefresh, out Inverter fake)
+    {
+        var inverter = DispatchProxy.Create<IGen24Service, Inverter>();
+        fake = (Inverter)inverter;
+        var options = new FixedOptions<Gen24DataCollectorParameters>(new()
+        {
+            Connections = [new WebConnection { BaseUrl = Nowhere }],
+            RefreshRate = refresh,
+            ConfigRefreshRate = configRefresh,
+        });
+        return new Gen24DataCollector(loggerFactory.CreateLogger<Gen24DataCollector>(), options, control, polling)
+        {
+            CreateService = () => inverter,
+        };
+    }
+
+    [Fact]
+    public async Task First_connection_and_reconnection_refresh_configuration_and_sensors_even_with_long_intervals()
+    {
+        var polling = new DevicePolling();
+        IDataControlService control = new DataControlService(NullLogger<DataControlService>.Instance);
+        var published = Channel.CreateUnbounded<string>();
+        control.DeviceUpdate += (_, update) => published.Writer.TryWrite(update.Id);
+        using var loggerFactory = new LoggerFactory([new TestOutputLoggerProvider(LogLevel.Warning)]);
+        await using var collector = WithFakeInverter(polling, control, loggerFactory, TimeSpan.FromHours(1), TimeSpan.FromHours(1), out var fake);
+
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        timeout.CancelAfter(TimeSpan.FromSeconds(10));
+        await collector.StartAsync(timeout.Token);
+        // A settings reload must stop the old idle worker and leave only its replacement waiting.
+        await collector.StartAsync(timeout.Token);
+        Assert.Empty(fake.Reads);
+
+        var initialGreeting = control.Entities;
+        polling.Connect("first");
+        var id = await published.Reader.ReadAsync(timeout.Token);
+        Assert.Empty(initialGreeting);
+        Assert.True(control.Entities.ContainsKey(id));
+        Assert.Equal<string>(Inverter.FullRead, fake.Reads);
+        await polling.DisconnectAsync("first");
+        collector.ReadConfigNow(id);
+        await Task.Delay(tick * 2, timeout.Token);
+        Assert.Equal<string>(Inverter.FullRead, fake.Reads);
+
+        polling.Connect("second");
+        Assert.Equal(id, await published.Reader.ReadAsync(timeout.Token));
+        Assert.Equal<string>(Inverter.FullRead.Concat(Inverter.FullRead), fake.Reads);
+        collector.ReadConfigNow(id);
+        Assert.Equal(id, await published.Reader.ReadAsync(timeout.Token));
+        Assert.Equal<string>(Inverter.FullRead.Concat(Inverter.FullRead).Concat(Inverter.FullRead.Take(4)), fake.Reads);
+    }
+
+    [Fact]
+    public async Task Sensor_and_config_intervals_repeat_only_while_connected()
+    {
+        var polling = new DevicePolling();
+        IDataControlService control = new DataControlService(NullLogger<DataControlService>.Instance);
+        using var loggerFactory = new LoggerFactory([new TestOutputLoggerProvider(LogLevel.Warning)]);
+        await using var collector = WithFakeInverter(polling, control, loggerFactory, tick, tick * 2, out var fake);
+
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        timeout.CancelAfter(TimeSpan.FromSeconds(10));
+        await collector.StartAsync(timeout.Token);
+        await Task.Delay(tick * 3, timeout.Token);
+        Assert.Empty(fake.Reads);
+
+        polling.Connect("client");
+        while (fake.Reads.Count(read => read == "sensors") < 3 || fake.Reads.Count(read => read == "api/config/") < 2)
+        {
+            await Task.Delay(tick, timeout.Token);
+        }
+
+        await polling.DisconnectAsync("client");
+        // Let a read that had already started finish before counting.
+        await Task.Delay(tick, timeout.Token);
+        var count = fake.Reads.Count;
+        await Task.Delay(tick * 4, timeout.Token);
+        Assert.Equal(count, fake.Reads.Count);
+    }
+
+    public class Inverter : DispatchProxy
+    {
+        public static readonly string[] FullRead = ["api/status/version", "api/components/", "api/config/", "preservation", "sensors", "standby"];
+        public ConcurrentQueue<string> Reads { get; } = new();
+        private WebConnection? connection;
+
+        protected override object? Invoke(MethodInfo? method, object?[]? args)
+        {
+            switch (method?.Name)
+            {
+                case "get_Connection": return connection;
+                case "set_Connection":
+                    connection = (WebConnection?)args![0];
+                    return null;
+                case nameof(IGen24Service.GetFroniusJsonResponse):
+                    Reads.Enqueue((string)args![0]!);
+                    return ValueTask.FromResult<(JsonNode, HttpStatusCode)>((new JsonObject { ["serialNumber"] = "1234" }, HttpStatusCode.OK));
+                case nameof(IGen24Service.GetSystemPreservation):
+                    Reads.Enqueue("preservation");
+                    return Task.FromResult<Gen24SystemPreservation?>(null);
+                case nameof(IGen24Service.GetFroniusData):
+                    Reads.Enqueue("sensors");
+                    return Task.FromResult(new Gen24Sensors());
+                case nameof(IGen24Service.GetInverterStandByStatus):
+                    Reads.Enqueue("standby");
+                    return ValueTask.FromResult<Gen24StandByStatus?>(null);
+                default: throw new NotSupportedException(method?.Name);
+            }
+        }
     }
 }

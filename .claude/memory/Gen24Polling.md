@@ -1,5 +1,8 @@
 ---
 paths:
+  - HomeAutomationServer/Hubs/HomeAutomationHub.cs
+  - HomeAutomationServer/Services/DataCollectors/DevicePolling.cs
+  - HomeAutomationServerTests/UnitTests/Gen24DataCollectorTests.cs
   - HomeAutomationServer/Services/DataCollectors/Gen24DataCollector.cs
   - HomeAutomationServer/Services/DataCollectors/ReadNowRequest.cs
   - HomeAutomationServer/Services/DataCollectors/RepeatedFailure.cs
@@ -17,12 +20,15 @@ with, and where that differs from the Newtonsoft it used to be, is [[DeviceJson]
 
 ## Two loops, one service, one inverter
 
-Per inverter the collector starts **two** self-rescheduling tasks that share one `IGen24Service` and one
-`Gen24System`:
+The first SignalR connection wakes `DevicePolling` after the greeting, including for a guest. The last disconnect
+cancels the reads and waits. The server keeps the last published devices for the next greeting and for API and
+Modbus readers. No new calibration history samples are written while idle.
+
+Each inverter has one worker. While connected it runs two loops sharing one `IGen24Service` and one `Gen24System`.
 
 | loop | reads | interval |
 |---|---|---|
-| `Update` | the sensors, and the config once if it has none yet | `RefreshRate` |
+| `Update` | config on every wake, then sensors and standby | `RefreshRate` |
 | `UpdateConfig` | `api/status/version`, `api/components/`, `api/config/` | `ConfigRefreshRate`, 5 minutes |
 
 They overlap. A `SemaphoreSlim` per inverter keeps the two *config* reads apart, but a sensor read and a config
@@ -73,31 +79,18 @@ that has to find an inverter again must key on something else - the `Gen24System
 `StartAsync` and lives as long as the collector, or the `Id` from `IHaveUniqueId` (which is a default interface
 member, so it needs a cast, and is empty until the first config read has happened).
 
-**All three dictionaries of the collector learned this the hard way.** `runningSensorTasks` and
-`runningConfigTasks` were keyed by the connection while `Update` puts a fresh clone in as the key on every round,
-so no round ever replaced the entry of the one before it: each left another entry behind holding a task that had
-already finished, for as long as the server ran, and `StopAsync` then waited on every one of them.
-`StopAsync` also clears all three, or a restart - which builds new inverters, and therefore new keys - would leave
-the entries of the previous run behind for good. Such a restart is no longer rare: since 2026-12-07 the collector
-starts again whenever the settings dialog changes the inverter connections or the polling settings
-(`ServerSettings.LiveReload.md`), and `StopAsync` therefore also withdraws its `Gen24System`s from
-`IDataControlService` once the loops have ended. It does not dispose the `CancellationTokenSource` it cancelled:
-a round that is still finishing reads its `Token`. And it no longer passes on the exception of a loop that ended
-badly: `Update` caught `TaskCanceledException` while `token.ThrowIfCancellationRequested()` throws the base
-`OperationCanceledException`, the faulted task made `StopAsync` throw before it had cleared anything, and every
-later `StartAsync` threw again. `Update` catches `OperationCanceledException` now and `StopAsync` logs the rest.
+`runningTasks` holds one worker per inverter. `configReadRequests` uses the inverter as the key, so cloning
+its connection every round cannot leave any entries behind. `Gen24DataCollectorTests` checks both counts.
 
-`Gen24DataCollectorTests` starts a real collector for a second to show it, because there is no round without one.
-It points the connection at `http://` - not a URL an `HttpClient` can be built for - so every read fails at once,
-offline and without a socket. A closed port does not work for that: connecting to one takes the full 30 second
-timeout of the client and then a retry, so the first round never finishes.
+## Pausing and stopping
 
-## A stop is not a failure
+`DevicePolling.RunAsync` links the current connection period to the collector's stop token. It waits for both
+loops to finish before starting them again, even on a quick reconnect. The initial config read covers requests
+received while idle. A request during that read still wakes `UpdateConfig`.
 
-`UpdateConfig` spends nearly all its time in that wait, so nearly every stop arrives during it - and the wait used
-to sit *outside* the `try`, which faulted the task and made `StopAsync` throw while waiting for it. The wait is
-inside now, and cancellation is caught as `OperationCanceledException` rather than `TaskCanceledException`: a
-delay throws the latter but a semaphore throws the former, and `catch (TaskCanceledException)` does not see it.
+`StopAsync` also cancels a worker waiting for the first connection. It waits for the workers, disposes requests,
+clears both collections and withdraws the devices. A settings restart therefore respects the current connection
+state ([[ServerSettings.LiveReload]]).
 
 ## An inverter that is switched off says so once
 
@@ -114,8 +107,7 @@ for the boxes too:
 | the inverter answering again | `LogInformation` with how many attempts it took and how long |
 
 "The same thing" is the type and the message of the exception, so a *different* fault is news and gets its own
-line whatever has been failing so far. One `RepeatedFailure` per loop, handed down through the rounds the way the
-semaphore is - no fourth dictionary.
+line whatever has been failing so far. Each loop keeps one `RepeatedFailure` across rounds and reconnects.
 
 The two loops used to log the same sentence, `Could not read config`, for three different things; the sensor loop
 now says what it was actually doing.

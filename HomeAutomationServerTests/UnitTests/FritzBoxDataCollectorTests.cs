@@ -51,10 +51,12 @@ public sealed class FritzBoxDataCollectorTests : IAsyncDisposable
     private readonly Channel<DeviceUpdateEventArgs> updates = Channel.CreateUnbounded<DeviceUpdateEventArgs>();
     private readonly List<FakeFritzBoxService> services = [];
     private readonly WebConnection box = new() { BaseUrl = "http://fritz.box", UserName = "smarthome", Password = "secret" };
+    private readonly DevicePolling polling = new();
     private FritzBoxDataCollector? collector;
 
     public FritzBoxDataCollectorTests()
     {
+        polling.Connect("client");
         controlService = new DataControlService(loggerFactory.CreateLogger<DataControlService>());
         controlService.DeviceUpdate += (_, e) => updates.Writer.TryWrite(e);
     }
@@ -67,6 +69,41 @@ public sealed class FritzBoxDataCollectorTests : IAsyncDisposable
         }
 
         loggerFactory.Dispose();
+    }
+
+    [Fact]
+    public async Task The_first_connection_wakes_both_loops_and_the_last_disconnect_pauses_them()
+    {
+        await polling.DisconnectAsync("client");
+        var service = await StartOneBoxAsync(TimeSpan.FromHours(1));
+        service.RaiseCommandSent();
+        Assert.False(await service.AsksAgainWithinAsync(1, TimeSpan.FromMilliseconds(100)));
+        Assert.Equal(0, service.RouterCalls);
+
+        polling.Connect("first");
+        await service.WaitForCallAsync(1);
+        await service.WaitForRouterCallAsync(1);
+        service.Give(Outlet(SofaAin, "Outlet"));
+        await NextUpdateAsync();
+
+        polling.Connect("second");
+        await polling.DisconnectAsync("first");
+        Assert.False(await service.AsksAgainWithinAsync(2, TimeSpan.FromMilliseconds(100)));
+        Assert.Equal(1, service.RouterCalls);
+        service.RaiseCommandSent();
+        await service.WaitForCallAsync(2);
+
+        await polling.DisconnectAsync("second");
+        service.RaiseCommandSent();
+        Assert.False(await service.AsksAgainWithinAsync(3, TimeSpan.FromMilliseconds(100)));
+        Assert.Equal(1, service.RouterCalls);
+
+        polling.Connect("third");
+        await service.WaitForCallAsync(3);
+        await service.WaitForRouterCallAsync(2);
+        service.Give(Outlet(SofaAin, "Outlet", 123));
+        Assert.Equal(DeviceAction.Change, (await NextUpdateAsync()).DeviceAction);
+        Assert.False(await service.AsksAgainWithinAsync(4, TimeSpan.FromMilliseconds(100)));
     }
 
     [Fact]
@@ -694,7 +731,8 @@ public sealed class FritzBoxDataCollectorTests : IAsyncDisposable
                 var service = newService?.Invoke() ?? new FakeFritzBoxService();
                 services.Add(service);
                 return service;
-            }
+            },
+            polling
         )
         {
             CommandEchoDelay = echoDelay ?? TimeSpan.FromMilliseconds(10),
@@ -813,6 +851,8 @@ public sealed class FritzBoxDataCollectorTests : IAsyncDisposable
 
         /// <summary>How often the collector has asked for the box itself, the call that is waiting for its round included.</summary>
         public int RouterCalls => routerRounds.Calls;
+
+        public Task WaitForRouterCallAsync(int number) => routerRounds.WaitForCallAsync(number);
 
         /// <summary>Whether anybody listens to <see cref="CommandSent"/>.</summary>
         public bool IsListening => CommandSent != null;
