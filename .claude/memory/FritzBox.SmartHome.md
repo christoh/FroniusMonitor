@@ -17,6 +17,7 @@ paths:
   - HomeAutomationServer/Services/DataCollectors/FritzBoxDataCollector.cs
   - HomeAutomationServerTests/UnitTests/FritzBoxDataCollectorTests.cs
   - HomeAutomationServerTests/SystemTests/FritzBoxSystemTests.cs
+  - HomeAutomationServerTests/UnitTests/FritzBoxRouterTests.cs
 ---
 
 # The FritzBox library: smart home over the REST API, AHA as the fallback
@@ -85,6 +86,13 @@ The fixture in `FritzBoxSmartHomeFixtures` is the same moment of the Neufahrn bo
 `FritzBoxSmartHomeMappingTests` holds the mapping against AHA field by field. **When the mapping changes, that test
 says whether AHA and REST still agree.**
 
+## The box itself
+
+Since 2026-12-13 the service also answers `IFritzBoxService.GetRouter`: the box as a device of its own
+(`FritzBoxRouter`), with its name and public addresses, read without a login from `jason_boxinfo.xml`
+(`FritzBoxHttpClient.GetBoxInfoAsync`, which `GetFritzOsVersionAsync` now reads through) and from the box's UPnP IGD.
+`FritzBoxDataCollector` reads it in a second loop per box. Everything about it is in [[FritzBox.Router]].
+
 ## How the HA server polls: `FritzBoxDataCollector`
 
 - **One loop per box**, every `RefreshRate`, which `Program.cs` sets to 2 s.
@@ -151,8 +159,9 @@ server's web API like the apps. Christoph watched the lamps and confirmed every 
 
 ## Tests against the real box
 
-`HomeAutomationServerTests/SystemTests/FritzBoxSystemTests.cs`: eight `[SystemFact]` tests against the box in
-Neufahrn. Run them with
+`HomeAutomationServerTests/SystemTests/FritzBoxSystemTests.cs`: nine `[SystemFact]` tests against the box in
+Neufahrn - the ninth, since 2026-12-13, reads the box itself ([[FritzBox.Router]]) and works only in the LAN. Run them
+with
 `dotnet test --project HomeAutomationServerTests/HomeAutomationServerTests.csproj -c Debug -- --explicit only --filter-class "*FritzBoxSystemTests"`.
 The box is `http://192.168.44.11` in the LAN by default.
 
@@ -167,7 +176,7 @@ The credentials come from the environment only:
 - `FRITZBOX_TEST_AIN`: an outlet that one test may switch over and back. Without it, that test is skipped.
 
 The tests do this:
-- They read the version, the overview and AHA.
+- They read the version, the overview and AHA, and the box itself.
 - They compare REST with AHA.
 - They write a routine with the state it already has, which changes nothing.
 - One test logs in with a wrong password on purpose, which costs a few seconds of block time on the box.

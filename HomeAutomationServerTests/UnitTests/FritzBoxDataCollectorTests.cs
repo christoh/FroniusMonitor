@@ -8,13 +8,15 @@ using De.Hochstaetter.HomeAutomationServer.Services;
 using De.Hochstaetter.HomeAutomationServer.Services.DataCollectors;
 using De.Hochstaetter.HomeAutomationServerTests.UnitTests.Fakes;
 using Microsoft.Extensions.Options;
+using static De.Hochstaetter.HomeAutomationServerTests.UnitTests.Fakes.FritzBoxRouterFixtures;
 
 namespace De.Hochstaetter.HomeAutomationServerTests.UnitTests;
 
 /// <summary>
 /// What <see cref="FritzBoxDataCollector"/> puts into the control service, and when: a device when it appears, again
 /// only when something a client would notice has changed, its removal when the box no longer lists it - and the lock a
-/// command puts on a device, which every read of the box has to lift.
+/// command puts on a device, which every read of the box has to lift. The box itself (<see cref="FritzBoxRouter"/>) is
+/// read in a loop of its own and has a region of its own.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -457,6 +459,181 @@ public sealed class FritzBoxDataCollectorTests : IAsyncDisposable
         Assert.Equal(calls, service.Calls);
     }
 
+    #region The box itself
+
+    [Fact]
+    public async Task The_box_itself_is_published_as_a_device_of_its_own_under_its_unique_id()
+    {
+        var service = await StartOneBoxAsync();
+        var router = Router();
+
+        await service.RouterRoundAsync(router);
+
+        var update = Assert.Single(TakeUpdates());
+        Assert.Equal(DeviceAction.Add, update.DeviceAction);
+        Assert.Equal(RouterId, update.Id);
+        Assert.Same(router, update.Device.Device);
+        Assert.Equal(typeof(IFritzBoxService), update.Device.ServiceType);
+        Assert.Same(box, update.Device.Credentials);
+        Assert.Same(router, controlService.Entities[update.Id].Device);
+    }
+
+    [Fact]
+    public async Task The_box_itself_is_published_again_only_when_something_a_client_would_see_has_changed()
+    {
+        var service = await StartOneBoxAsync();
+        var first = Router();
+        await service.RouterRoundAsync(first);
+        TakeUpdates();
+
+        await service.RouterRoundAsync(Router());
+
+        Assert.Empty(TakeUpdates());
+        Assert.Same(first, controlService.Entities[RouterId].Device);
+
+        // The provider took the IPv4 address away.
+        var withoutIpv4 = Router(ipv4: null);
+        await service.RouterRoundAsync(withoutIpv4);
+
+        var update = Assert.Single(TakeUpdates());
+        Assert.Equal(DeviceAction.Change, update.DeviceAction);
+        Assert.Same(withoutIpv4, update.Device.Device);
+    }
+
+    [Fact]
+    public async Task A_box_that_stops_answering_is_published_once_as_not_present_with_the_addresses_it_had()
+    {
+        var service = await StartOneBoxAsync();
+        await service.RouterRoundAsync(Router());
+        TakeUpdates();
+
+        await service.FailRouterRoundAsync(new HttpRequestException("No route to host"));
+        await service.FailRouterRoundAsync(new HttpRequestException("No route to host"));
+
+        var update = Assert.Single(TakeUpdates());
+        Assert.Equal(DeviceAction.Change, update.DeviceAction);
+        var absent = Assert.IsType<FritzBoxRouter>(update.Device.Device);
+        Assert.False(absent.IsPresent);
+        Assert.Equal(Ipv4, absent.PublicIpv4Address);
+        Assert.Equal(Ipv6, absent.PublicIpv6Address);
+
+        var back = Router();
+        await service.RouterRoundAsync(back);
+
+        update = Assert.Single(TakeUpdates());
+        Assert.Equal(DeviceAction.Change, update.DeviceAction);
+        Assert.Same(back, update.Device.Device);
+    }
+
+    [Fact]
+    public async Task A_box_that_has_never_answered_is_not_published()
+    {
+        var service = await StartOneBoxAsync();
+
+        await service.FailRouterRoundAsync(new HttpRequestException("No route to host"));
+
+        Assert.Empty(TakeUpdates());
+        Assert.Empty(controlService.Entities);
+    }
+
+    [Fact]
+    public async Task A_box_whose_id_has_changed_is_withdrawn_under_the_old_one()
+    {
+        var service = await StartOneBoxAsync();
+        await service.RouterRoundAsync(Router());
+        TakeUpdates();
+
+        var renamed = Router();
+        renamed.Model = "FRITZ!Box 5690 Pro XGS";
+        await service.RouterRoundAsync(renamed);
+
+        var updates = TakeUpdates();
+        Assert.Equal<(DeviceAction, string)>([(DeviceAction.Delete, RouterId), (DeviceAction.Add, "AVM;FRITZ!Box_5690_Pro_XGS;DC15C8000001")], updates.Select(u => (u.DeviceAction, u.Id)));
+        Assert.Equal<string>(["AVM;FRITZ!Box_5690_Pro_XGS;DC15C8000001"], controlService.Entities.Keys);
+    }
+
+    [Fact]
+    public async Task The_box_itself_and_its_smart_home_fail_and_recover_apart()
+    {
+        var log = new RecordingLogger<FritzBoxDataCollector>();
+        collector = Create([box], logger: log);
+        await collector.StartAsync(TestContext.Current.CancellationToken);
+        var service = services.Single();
+
+        await service.FailRouterRoundAsync(new HttpRequestException("Connection refused"));
+        await service.FailRouterRoundAsync(new HttpRequestException("Connection refused"));
+        await service.RoundAsync(Outlet(SofaAin, "Outlet sofa"));
+
+        // The smart home was read and published although the box would not tell its addresses.
+        Assert.Equal<string>([sofaId], controlService.Entities.Keys);
+        var error = Assert.Single(log.Entries, e => e.Level == LogLevel.Error);
+        Assert.Equal("Could not read the name and the public addresses of FRITZ!Box http://fritz.box", error.Message);
+
+        await service.RouterRoundAsync(Router());
+
+        Assert.Equal<string>([sofaId, RouterId], controlService.Entities.Keys);
+        var recovery = Assert.Single(log.Entries, e => e.Message.StartsWith("Can read the name and the public addresses", StringComparison.Ordinal));
+        Assert.Equal(LogLevel.Information, recovery.Level);
+    }
+
+    [Fact]
+    public async Task The_box_itself_is_published_while_its_smart_home_fails()
+    {
+        var log = new RecordingLogger<FritzBoxDataCollector>();
+        collector = Create([box], logger: log);
+        await collector.StartAsync(TestContext.Current.CancellationToken);
+        var service = services.Single();
+
+        await service.FailRoundAsync(new HttpRequestException("permission denied"));
+        await service.RouterRoundAsync(Router());
+
+        Assert.Equal<string>([RouterId], controlService.Entities.Keys);
+        var error = Assert.Single(log.Entries, e => e.Level == LogLevel.Error);
+        Assert.Equal("Could not read the smart home of FRITZ!Box http://fritz.box", error.Message);
+    }
+
+    [Fact]
+    public async Task A_publication_that_throws_is_a_failed_read_and_the_loop_goes_on()
+    {
+        var service = await StartOneBoxAsync();
+        var throwOnce = true;
+
+        controlService.DeviceUpdate += (_, e) =>
+        {
+            if (e.Device.Device is FritzBoxRouter && throwOnce)
+            {
+                throwOnce = false;
+                throw new InvalidOperationException("A subscriber failed");
+            }
+        };
+
+        await service.RouterRoundAsync(Router());
+        TakeUpdates();
+
+        // The loop is still there, and the box that could not be published the first time is published now.
+        await service.RouterRoundAsync(Router());
+
+        var update = Assert.Single(TakeUpdates());
+        Assert.Equal(RouterId, update.Id);
+        await collector!.StopAsync(TestContext.Current.CancellationToken);
+    }
+
+    [Fact]
+    public async Task Stopping_removes_the_box_itself_as_well()
+    {
+        var service = await StartOneBoxAsync();
+        await service.RoundAsync(Outlet(SofaAin, "Outlet sofa"));
+        await service.RouterRoundAsync(Router());
+        TakeUpdates();
+
+        await collector!.StopAsync(TestContext.Current.CancellationToken);
+
+        Assert.Empty(controlService.Entities);
+        Assert.Equal(new[] { sofaId, RouterId }.Order(), TakeUpdates().Select(u => u.Id).Order());
+    }
+
+    #endregion
+
     [Fact]
     public async Task Starting_again_stops_the_first_run_and_starts_over()
     {
@@ -500,6 +677,9 @@ public sealed class FritzBoxDataCollectorTests : IAsyncDisposable
             {
                 p.Connections = connections.ToList();
                 p.RefreshRate = refreshRate ?? TimeSpan.Zero;
+
+                // The fake answers a read of the box itself only with what a test gives it, so nothing spins.
+                p.RouterRefreshRate = TimeSpan.Zero;
             })
             .BuildServiceProvider()
             .GetRequiredService<IOptionsMonitor<FritzBoxDataCollectorParameters>>();
@@ -605,18 +785,18 @@ public sealed class FritzBoxDataCollectorTests : IAsyncDisposable
     }
 
     /// <summary>
-    /// A box that answers the collector with what the test gives it, one round for each call of <see cref="GetDevices"/>,
-    /// and tells the test when it is asked. Real services hand out devices that know their service; so does this one.
+    /// A box that answers the collector with what the test gives it - one round of devices for each call of
+    /// <see cref="GetDevices"/>, and the box itself for each call of <see cref="GetRouter"/> - and tells the test when it
+    /// is asked. Real services hand out devices that know their service; so does this one. A read of the box itself that
+    /// the test gives nothing waits until the collector stops, so that a test about the smart home sees no box itself.
     /// </summary>
     private class FakeFritzBoxService : IFritzBoxService
     {
-        private readonly Channel<Round> rounds = Channel.CreateUnbounded<Round>();
-        private readonly Channel<int> asked = Channel.CreateUnbounded<int>();
+        private readonly Rounds<FritzBoxDeviceList> deviceRounds = new("read of the box");
+        private readonly Rounds<FritzBoxRouter> routerRounds = new("read of the box itself");
         private readonly Lock gate = new();
         private readonly List<WebConnection?> connectionsWhenRead = [];
         private readonly List<(string Ain, bool TurnOn)> switched = [];
-        private int calls;
-        private int given;
 
         public event EventHandler? CommandSent;
 
@@ -629,7 +809,10 @@ public sealed class FritzBoxDataCollectorTests : IAsyncDisposable
         public bool RaisesCommandSent { get; init; }
 
         /// <summary>How often the collector has asked for the devices, the call that is waiting for its round included.</summary>
-        public int Calls => Volatile.Read(ref calls);
+        public int Calls => deviceRounds.Calls;
+
+        /// <summary>How often the collector has asked for the box itself, the call that is waiting for its round included.</summary>
+        public int RouterCalls => routerRounds.Calls;
 
         /// <summary>Whether anybody listens to <see cref="CommandSent"/>.</summary>
         public bool IsListening => CommandSent != null;
@@ -659,84 +842,46 @@ public sealed class FritzBoxDataCollectorTests : IAsyncDisposable
         }
 
         /// <summary>The round after the one that has been given, and the wait for the collector to have published it.</summary>
-        public async Task RoundAsync(params FritzBoxDevice[] devices)
-        {
-            Give(devices);
-            await WaitForCallAsync(given + 1).ConfigureAwait(false);
-        }
+        public Task RoundAsync(params FritzBoxDevice[] devices) => deviceRounds.RoundAsync(ListOf(devices));
 
         /// <summary>The same for a round in which reading the box fails.</summary>
-        public async Task FailRoundAsync(Exception failure)
-        {
-            given++;
-            rounds.Writer.TryWrite(new Round(null, failure));
-            await WaitForCallAsync(given + 1).ConfigureAwait(false);
-        }
+        public Task FailRoundAsync(Exception failure) => deviceRounds.FailRoundAsync(failure);
 
         /// <summary>Hands the next round to the collector, without waiting for anything.</summary>
-        public void Give(params FritzBoxDevice[] devices)
-        {
-            var list = new FritzBoxDeviceList();
-            list.Devices.AddRange(devices);
-            given++;
-            rounds.Writer.TryWrite(new Round(list, null));
-        }
+        public void Give(params FritzBoxDevice[] devices) => deviceRounds.Give(ListOf(devices));
 
         /// <summary>Waits for the collector to ask for the devices the n-th time (counting from 1), which it does only after it has dealt with the round before.</summary>
-        public Task WaitForCallAsync(int number) => WithTimeout
-        (
-            async token =>
-            {
-                await WaitForCallCoreAsync(number, token).ConfigureAwait(false);
-                return number;
-            },
-            $"read of the box (call {number})"
-        );
+        public Task WaitForCallAsync(int number) => deviceRounds.WaitForCallAsync(number);
 
         /// <summary>Whether the collector asks for the devices the n-th time within the time, which a test that expects it not to can only find out by waiting.</summary>
-        public async Task<bool> AsksAgainWithinAsync(int number, TimeSpan time)
-        {
-            using var source = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
-            source.CancelAfter(time);
+        public Task<bool> AsksAgainWithinAsync(int number, TimeSpan time) => deviceRounds.AsksAgainWithinAsync(number, time);
 
-            try
-            {
-                await WaitForCallCoreAsync(number, source.Token).ConfigureAwait(false);
-                return true;
-            }
-            catch (OperationCanceledException) when (!TestContext.Current.CancellationToken.IsCancellationRequested)
-            {
-                return false;
-            }
-        }
+        /// <summary>The box itself for the next read of it, and the wait for the collector to have published it.</summary>
+        public Task RouterRoundAsync(FritzBoxRouter router) => routerRounds.RoundAsync(router);
+
+        /// <summary>The same for a read of the box itself that fails.</summary>
+        public Task FailRouterRoundAsync(Exception failure) => routerRounds.FailRoundAsync(failure);
 
         public void RaiseCommandSent() => CommandSent?.Invoke(this, EventArgs.Empty);
 
         public async Task<FritzBoxDeviceList> GetDevices(CancellationToken token = default)
         {
-            var number = Interlocked.Increment(ref calls);
-
             lock (gate)
             {
                 connectionsWhenRead.Add(Connection);
             }
 
-            // Whoever is waiting for this call knows that the round before has been dealt with.
-            asked.Writer.TryWrite(number);
-            var round = await rounds.Reader.ReadAsync(token).ConfigureAwait(false);
+            var list = await deviceRounds.TakeAsync(token).ConfigureAwait(false);
 
-            if (round.Failure != null)
-            {
-                throw round.Failure;
-            }
-
-            foreach (var device in round.List!.Devices)
+            foreach (var device in list.Devices)
             {
                 device.FritzBoxService = this;
             }
 
-            return round.List;
+            return list;
         }
+
+        public Task<FritzBoxRouter> GetRouter(CancellationToken token = default) => routerRounds.TakeAsync(token);
 
         public ValueTask SwitchDevice(string ain, bool turnOn, CancellationToken token = default)
         {
@@ -761,14 +906,98 @@ public sealed class FritzBoxDataCollectorTests : IAsyncDisposable
 
         public ValueTask SetColor(string ain, double hueDegrees, double saturation, CancellationToken token = default) => throw new NotSupportedException();
 
+        private static FritzBoxDeviceList ListOf(FritzBoxDevice[] devices)
+        {
+            var list = new FritzBoxDeviceList();
+            list.Devices.AddRange(devices);
+            return list;
+        }
+    }
+
+    /// <summary>
+    /// What <see cref="FakeFritzBoxService"/> hands out for one kind of read: one round per call, which the test gives,
+    /// and the way the test learns that the collector has dealt with a round - it does so before it asks for the next
+    /// one, so the call after a round is the proof.
+    /// </summary>
+    /// <param name="what">What a read is called in the message of a wait that timed out.</param>
+    private sealed class Rounds<T>(string what) where T : class
+    {
+        private readonly Channel<(T? Result, Exception? Failure)> rounds = Channel.CreateUnbounded<(T? Result, Exception? Failure)>();
+        private readonly Channel<int> asked = Channel.CreateUnbounded<int>();
+        private int calls;
+        private int given;
+
+        /// <summary>How often the collector has asked, the call that is waiting for its round included.</summary>
+        public int Calls => Volatile.Read(ref calls);
+
+        /// <summary>The round after the one that has been given, and the wait for the collector to have dealt with it.</summary>
+        public async Task RoundAsync(T result)
+        {
+            Give(result);
+            await WaitForCallAsync(given + 1).ConfigureAwait(false);
+        }
+
+        /// <summary>The same for a round that fails.</summary>
+        public async Task FailRoundAsync(Exception failure)
+        {
+            given++;
+            rounds.Writer.TryWrite((null, failure));
+            await WaitForCallAsync(given + 1).ConfigureAwait(false);
+        }
+
+        /// <summary>Hands the next round to the collector, without waiting for anything.</summary>
+        public void Give(T result)
+        {
+            given++;
+            rounds.Writer.TryWrite((result, null));
+        }
+
+        /// <summary>One call of the collector: tells whoever waits for it, then waits for its round.</summary>
+        public async Task<T> TakeAsync(CancellationToken token)
+        {
+            var number = Interlocked.Increment(ref calls);
+
+            // Whoever is waiting for this call knows that the round before has been dealt with.
+            asked.Writer.TryWrite(number);
+            var (result, failure) = await rounds.Reader.ReadAsync(token).ConfigureAwait(false);
+
+            return failure != null ? throw failure : result!;
+        }
+
+        /// <summary>Waits for the collector to ask the n-th time (counting from 1), which it does only after it has dealt with the round before.</summary>
+        public Task WaitForCallAsync(int number) => WithTimeout
+        (
+            async token =>
+            {
+                await WaitForCallCoreAsync(number, token).ConfigureAwait(false);
+                return number;
+            },
+            $"{what} (call {number})"
+        );
+
+        /// <summary>Whether the collector asks the n-th time within the time, which a test that expects it not to can only find out by waiting.</summary>
+        public async Task<bool> AsksAgainWithinAsync(int number, TimeSpan time)
+        {
+            using var source = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+            source.CancelAfter(time);
+
+            try
+            {
+                await WaitForCallCoreAsync(number, source.Token).ConfigureAwait(false);
+                return true;
+            }
+            catch (OperationCanceledException) when (!TestContext.Current.CancellationToken.IsCancellationRequested)
+            {
+                return false;
+            }
+        }
+
         private async Task WaitForCallCoreAsync(int number, CancellationToken token)
         {
             while (await asked.Reader.ReadAsync(token).ConfigureAwait(false) < number)
             {
             }
         }
-
-        private sealed record Round(FritzBoxDeviceList? List, Exception? Failure);
     }
 
     /// <summary>The same, for a service that has something to let go of.</summary>

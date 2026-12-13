@@ -88,7 +88,8 @@ code's noise, not a difference.
 visual tree and builds in **turns posted at `DispatcherPriority.Background`** - below input, layout and render,
 so a frame is drawn and input is handled between two turns - for `TurnBudget` (25 ms) each, then posts the next.
 Something detached before its turn (the page was left) is skipped and enqueues itself again when it comes back;
-something already built does not enqueue. `DashboardView.axaml` wraps each of its three data templates in one.
+something already built does not enqueue. `DashboardView.axaml` wraps each of its four data templates in one (the
+fourth, the FRITZ!Box itself, since 2026-12-13, see [[FritzBox.Router]]).
 
 What the user sees: the page with its inverters, meter and house at once, then the cards arriving below, a few
 per frame, while the busy spinner keeps turning. The page's `BusyText` is cleared when `MainViewContent` is set,

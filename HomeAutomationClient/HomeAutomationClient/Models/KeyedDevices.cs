@@ -26,6 +26,8 @@ public class KeyedDevice<T> : IKeyedDevice
 
 public class KeyedFritzBoxDevice : KeyedDevice<FritzBoxDevice>;
 
+public class KeyedFritzBoxRouter : KeyedDevice<FritzBoxRouter>;
+
 public class KeyedGen24System : KeyedDevice<Gen24System>;
 
 public class KeyedWattPilot : KeyedDevice<WattPilot>;

@@ -1,8 +1,9 @@
 namespace De.Hochstaetter.FritzBox.Tr064;
 
 /// <summary>
-/// Builds TR-064 SOAP requests and reads the answers. Kept apart from the HTTP transport so that both can be tested
-/// without a box.
+/// Builds TR-064 SOAP requests and reads the answers - the envelope and its parsing on their own, so that both can be
+/// tested without a box, and the HTTP request and response around them, which <see cref="Tr064Client"/> and the box's
+/// UPnP IGD (<see cref="Internet.IgdClient"/>) share. The client keeps the sending and the login.
 /// </summary>
 public static class Tr064Soap
 {
@@ -52,6 +53,40 @@ public static class Tr064Soap
         );
 
         return """<?xml version="1.0" encoding="utf-8"?>""" + envelope.ToString(SaveOptions.DisableFormatting);
+    }
+
+    /// <summary>
+    /// The HTTP request that calls <paramref name="action"/> of <paramref name="serviceType"/> at
+    /// <paramref name="controlUri"/>. TR-064 (<see cref="Tr064Client"/>) and the box's UPnP IGD
+    /// (<see cref="Internet.IgdClient"/>) speak the same SOAP, so both build their requests here.
+    /// </summary>
+    public static HttpRequestMessage CreateHttpRequest(Uri controlUri, string serviceType, string action, IEnumerable<KeyValuePair<string, string>> arguments, string? secondFactorToken = null)
+    {
+        var request = new HttpRequestMessage(HttpMethod.Post, controlUri)
+        {
+            Content = new StringContent(CreateRequest(serviceType, action, arguments, secondFactorToken), Encoding.UTF8, "text/xml"),
+        };
+
+        request.Headers.TryAddWithoutValidation("SOAPACTION", $"\"{serviceType}#{action}\"");
+        return request;
+    }
+
+    /// <summary>
+    /// The output arguments of the answer to <paramref name="action"/>, by name, from the HTTP response. A SOAP fault
+    /// comes with status 500 and is turned into a <see cref="Tr064Exception"/>; any other error status is thrown as it is.
+    /// </summary>
+    /// <exception cref="Tr064Exception">The answer is a SOAP fault.</exception>
+    /// <exception cref="HttpRequestException">The answer has an error status and is no SOAP fault.</exception>
+    public static async Task<IReadOnlyDictionary<string, string>> ReadResponseAsync(HttpResponseMessage response, string action, CancellationToken token)
+    {
+        var xml = await response.Content.ReadAsStringAsync(token).ConfigureAwait(false);
+
+        if (!response.IsSuccessStatusCode && response.StatusCode != HttpStatusCode.InternalServerError)
+        {
+            response.EnsureSuccessStatusCode();
+        }
+
+        return ParseResponse(xml, action);
     }
 
     /// <summary>

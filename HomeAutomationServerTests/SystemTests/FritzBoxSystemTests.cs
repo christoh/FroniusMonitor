@@ -78,6 +78,29 @@ public sealed class FritzBoxSystemTests(ITestOutputHelper output) : IDisposable
     }
 
     /// <summary>
+    /// Reads the box itself - <c>jason_boxinfo.xml</c> and the UPnP IGD on port 49000 - which needs no login either, so
+    /// no password. The IGD answers only in the LAN, and only while the box has "Transmit status information over UPnP"
+    /// on; this test therefore fails through <c>https://fritzbox.hochstaetter.de</c>, which reaches the web interface
+    /// alone. The addresses go to the output, not into an assertion: they are the provider's to change.
+    /// </summary>
+    [SystemFact]
+    public async Task The_box_itself_tells_its_name_and_its_public_addresses_without_a_login()
+    {
+        using var service = new FritzBoxSmartHomeService(loggers)
+        {
+            Connection = new WebConnection { BaseUrl = BoxUrl, UserName = GetUserName() ?? string.Empty, Password = string.Empty },
+        };
+
+        var router = await service.GetRouter(TestContext.Current.CancellationToken);
+
+        output.WriteLine($"{router.Model} \"{router.DisplayName}\", serial number {router.SerialNumber}: IPv4 {router.PublicIpv4Address ?? "none"}, IPv6 {router.PublicIpv6Address ?? "none"}");
+        Assert.StartsWith("FRITZ!Box", router.Model, StringComparison.Ordinal);
+        Assert.False(string.IsNullOrWhiteSpace(router.SerialNumber));
+        Assert.False(string.IsNullOrWhiteSpace(router.DisplayName));
+        Assert.True(router.PublicIpv4Address != null || router.PublicIpv6Address != null, "The box has neither a public IPv4 nor a public IPv6 address");
+    }
+
+    /// <summary>
     /// Logs in once with the configured user (<c>login_sid.lua</c>) and reads the smart home overview with the
     /// session, which is a read only request. Nothing is written. The box counts one more session, which it lets
     /// expire.

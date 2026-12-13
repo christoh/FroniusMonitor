@@ -15,4 +15,7 @@ public interface IFritzBoxService
     ValueTask SetLevel(string ain, double level, CancellationToken token = default);
     ValueTask SetColorTemperature(string ain, double temperatureKelvin, CancellationToken token = default);
     ValueTask SetColor(string ain, double hueDegrees, double saturation, CancellationToken token = default);
+
+    /// <summary>The box itself: its name, its model and the public addresses of its internet connection.</summary>
+    Task<FritzBoxRouter> GetRouter(CancellationToken token = default);
 }

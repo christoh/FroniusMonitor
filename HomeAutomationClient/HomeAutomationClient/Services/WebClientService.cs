@@ -410,6 +410,11 @@ public sealed class WebClientService : IWebClientService
         return GetResult<IDictionary<string, FritzBoxDevice>>("FritzBoxDevice", token);
     }
 
+    public Task<ApiResult<IDictionary<string, FritzBoxRouter>>> GetFritzBoxRouters(CancellationToken token = default)
+    {
+        return GetResult<IDictionary<string, FritzBoxRouter>>("FritzBoxRouter", token);
+    }
+
     #endregion
 
     #region Session

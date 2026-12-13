@@ -1,0 +1,35 @@
+<local:DeviceControlBase xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:local="clr-namespace:De.Hochstaetter.HomeAutomationClient.Controls"
+             xmlns:co="clr-namespace:De.Hochstaetter.HomeAutomationClient.Converters"
+             mc:Ignorable="d" d:DesignWidth="110" d:DesignHeight="60"
+             x:Class="De.Hochstaetter.HomeAutomationClient.Controls.FritzBoxRouterControl">
+	<!-- A FRITZ!Box itself: what it is, what it is called, and the public addresses of its internet connection - nothing
+	     else, as the developer asked. Laid out like PowerConsumer, the card of the outlets and lamps of the same box, with
+	     whose title lines and readout it shares its styles (Styles/Controls.axaml). -->
+	<Viewbox DataContext="{Binding RelativeSource={RelativeSource FindAncestor, AncestorType=local:FritzBoxRouterControl}}">
+		<Border x:Name="BackgroundProvider" Classes="DeviceFrame" Width="110">
+			<Grid RowDefinitions="Auto,Auto,Auto">
+				<Viewbox Grid.Row="0" Classes="CardTitle">
+					<TextBlock Text="{Binding Device.Model, FallbackValue=---, TargetNullValue=---}" />
+				</Viewbox>
+				<Viewbox Grid.Row="1" Classes="CardTitle">
+					<TextBlock Text="{Binding Device.DisplayName, FallbackValue=---, TargetNullValue=---}" />
+				</Viewbox>
+
+				<!-- The IPv6 address is too long for one line at this width: it wraps between two of its groups. -->
+				<Grid Grid.Row="2" Classes="Lcd" RowDefinitions="Auto,Auto,Auto" ColumnDefinitions="Auto,*">
+					<TextBlock Grid.Row="0" Grid.Column="0" Text="IPv4" />
+					<TextBlock Grid.Row="0" Grid.Column="1" Classes="Fixed" HorizontalAlignment="Right"
+					           Text="{Binding Device.PublicIpv4Address, FallbackValue=---, TargetNullValue=---}" />
+
+					<TextBlock Grid.Row="1" Grid.Column="0" Text="IPv6" />
+					<TextBlock Grid.Row="2" Grid.Column="0" Grid.ColumnSpan="2" Classes="Fixed" HorizontalAlignment="Right" TextAlignment="Right" TextWrapping="Wrap"
+					           Text="{Binding Device.PublicIpv6Address, Converter={co:WrapAddress}, FallbackValue=---, TargetNullValue=---}" />
+				</Grid>
+			</Grid>
+		</Border>
+	</Viewbox>
+</local:DeviceControlBase>

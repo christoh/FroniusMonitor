@@ -83,10 +83,11 @@ them. See [[SolarWeb]].
 
 ## Beside `Fronius`: the `FritzBox` project
 
-The FRITZ!Box client is `FritzBox/FritzBox.csproj`: TR-064, USP, the Smart Home REST API and AHA. The server and
-the WPF app use it. The Avalonia client does not, so by the rule above it is a project of its own and not part of
-`Fronius`. It references `Fronius` for `IFritzBoxService` and the device models (`FritzBoxDevice` and its parts),
-which stay in `Fronius` because the client shows the devices.
+The FRITZ!Box client is `FritzBox/FritzBox.csproj`: TR-064, USP, the Smart Home REST API, AHA and the UPnP IGD.
+The server and the WPF app use it. The Avalonia client does not, so by the rule above it is a project of its own and
+not part of `Fronius`. It references `Fronius` for `IFritzBoxService` and the device models (`FritzBoxDevice` and its
+parts, and `FritzBoxRouter`, the box itself - see [[FritzBox.Router]]), which stay in `Fronius` because the client
+shows the devices.
 
 The old AHA client `Fronius/Services/FritzBoxService.cs` was deleted on 2026-10-24, together with the two strings
 that only it used, `NoFritzBoxConnection` and `AccessDenied`. See [[FritzBox.SmartHome]].

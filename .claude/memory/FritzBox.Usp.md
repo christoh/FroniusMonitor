@@ -162,6 +162,10 @@ The controller was registered with the names the HA server is meant to keep (`fq
   with 500 "XML error" instead of 401, so curl never authenticates. AVM's content level authentication (SOAP header
   `InitChallenge`, then `ClientAuth` with `MD5(MD5(user:realm:password):nonce)`) works with plain curl and md5sum.
   `Tr064Client` is not affected: `SocketsHttpHandler` resends the body.
+- **`Tr064Soap` is not TR-064's alone.** `CreateHttpRequest` (envelope and `SOAPACTION`) and `ReadResponseAsync`
+  (status 500 read as a fault, other errors thrown) serve `Tr064Client` and the box's UPnP IGD (`IgdClient`, since
+  2026-12-13, see [[FritzBox.Router]]) alike; a UPnP error of the IGD is therefore a `Tr064Exception` too. Only the
+  401 check stays in `Tr064Client`: the IGD has no login.
 - **TR-064 answers 402 to an argument it does not know**, and older firmware knows fewer.
   `UspControllerRegistry.AddAsync` therefore reads the action's SCPD from the box and sends only what is declared
   there.

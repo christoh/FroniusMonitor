@@ -119,6 +119,15 @@ internal partial class UpdateService(IWebClientService webClient, IVisibilitySer
 
         if (seesAll)
         {
+            // The boxes before the outlets and lamps they control. A server older than the box as a device answers 404,
+            // which leaves the boxes out and nothing else.
+            var fritzBoxRouterResult = await webClient.GetFritzBoxRouters();
+
+            if (fritzBoxRouterResult is { Status: HttpStatusCode.OK, Payload: { } fritzBoxRouters })
+            {
+                fritzBoxRouters.Select(r => new KeyedFritzBoxRouter { Device = r.Value, Key = r.Key }).Apply(r => AllPowerConsumers.Add(r));
+            }
+
             var fritzBoxResult = await webClient.GetFritzBoxDevices();
 
             if (fritzBoxResult.Payload is { } fritzBoxDevices)
@@ -172,6 +181,7 @@ internal partial class UpdateService(IWebClientService webClient, IVisibilitySer
         // and a message for a method nobody has registered yet is dropped.
         hubConnection.On<string, Gen24System>(nameof(Gen24System), OnGen24Update);
         hubConnection.On<string, FritzBoxDevice>(nameof(FritzBoxDevice), OnFritzBoxUpdate);
+        hubConnection.On<string, FritzBoxRouter>(nameof(FritzBoxRouter), OnFritzBoxRouterUpdate);
         hubConnection.On<string, WattPilot>(nameof(WattPilot), OnWattPilotUpdate);
         hubConnection.On<string, WattPilotUpdate>(nameof(WattPilotUpdate), OnWattPilotUpdateMessage);
         hubConnection.On<string, ToshibaHvacMappingDevice>(nameof(ToshibaHvacMappingDevice), OnToshibaHvacUpdate);
@@ -581,6 +591,46 @@ internal partial class UpdateService(IWebClientService webClient, IVisibilitySer
         catch (Exception ex)
         {
             logger.LogError(ex, "Updating Toshiba HVAC {Id} failed.", id);
+        }
+    }
+
+    /// <summary>
+    /// The server sends the whole box whenever its name or an address has changed, or it stops answering. A box the
+    /// dashboard shows already takes the values in place, as the outlets do. A box new to the client goes in before the
+    /// first outlet or lamp, where the first load put the boxes. Internal for the tests; the hub is its only caller.
+    /// </summary>
+    internal void OnFritzBoxRouterUpdate(string id, FritzBoxRouter router)
+    {
+        try
+        {
+            var existing = AllPowerConsumers.OfType<KeyedFritzBoxRouter>().FirstOrDefault(r => r.Key == id);
+
+            if (existing != null)
+            {
+                existing.Device.CopyFrom(router);
+                return;
+            }
+
+            var keyed = new KeyedFritzBoxRouter { Key = id, Device = router };
+            var firstFritzBoxDevice = AllPowerConsumers.OfType<KeyedFritzBoxDevice>().FirstOrDefault();
+
+            if (firstFritzBoxDevice == null)
+            {
+                AllPowerConsumers.Add(keyed);
+            }
+            else
+            {
+                AllPowerConsumers.Insert(AllPowerConsumers.IndexOf(firstFritzBoxDevice), keyed);
+            }
+
+            NotifyOfPropertyChange(nameof(ShowPowerConsumers));
+        }
+        catch (Exception ex)
+        {
+            if (logger.IsEnabled(LogLevel.Error))
+            {
+                logger.LogError(ex, "Updating FRITZ!Box {Id} failed.", id);
+            }
         }
     }
 
