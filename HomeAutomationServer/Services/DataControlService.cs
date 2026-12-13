@@ -9,15 +9,30 @@ public class DataControlService(ILogger<DataControlService> logger) : IDataContr
     // Do not use ConcurrentDictionary here to preserve the order
     private Dictionary<string, ManagedDevice> Entities { get; } = new();
 
-    IReadOnlyDictionary<string, ManagedDevice> IDataControlService.Entities => Entities;
+    // A second hub can be greeting its caller while the first refresh discovers devices.
+    // Keep the ordered list stable across awaits, sharing it between readers until the next change.
+    private IReadOnlyDictionary<string, ManagedDevice>? snapshot;
+
+    IReadOnlyDictionary<string, ManagedDevice> IDataControlService.Entities
+    {
+        get
+        {
+            lock (updateLock)
+            {
+                return snapshot ??= new Dictionary<string, ManagedDevice>(Entities);
+            }
+        }
+    }
 
     public void AddOrUpdate(string id, ManagedDevice entity)
     {
-        var isNew = !Entities.ContainsKey(id);
+        bool isNew;
 
         lock (updateLock)
         {
+            isNew = !Entities.ContainsKey(id);
             Entities[id] = entity;
+            snapshot = null;
         }
 
         var displayName = entity.Device is IHaveDisplayName haveDisplayName ? haveDisplayName.DisplayName : id;
@@ -49,6 +64,7 @@ public class DataControlService(ILogger<DataControlService> logger) : IDataContr
         lock (updateLock)
         {
             success = Entities.Remove(id, out entity);
+            snapshot = null;
         }
         
         if (success && entity is not null)
