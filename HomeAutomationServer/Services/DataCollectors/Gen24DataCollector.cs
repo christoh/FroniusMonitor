@@ -21,6 +21,12 @@ public sealed class Gen24DataCollector(
     private readonly ConcurrentDictionary<Gen24System, Task> runningSensorTasks = new(), runningConfigTasks = new();
 
     /// <summary>
+    /// Where the service of an inverter comes from, one per connection. Settable for the tests, which have no
+    /// inverter to give it: a read that times out cannot be arranged with a real one.
+    /// </summary>
+    internal Func<IGen24Service> CreateService { get; init; } = IoC.Get<IGen24Service>;
+
+    /// <summary>
     /// One per inverter, so that a setting just written can be read back without waiting out
     /// <see cref="Gen24DataCollectorParameters.ConfigRefreshRate"/> - five minutes by default.
     /// </summary>
@@ -57,7 +63,7 @@ public sealed class Gen24DataCollector(
         }
         catch (Exception ex)
         {
-            logger.LogError(ex, "Could not properly stop {ServiceName}", GetType().Name);
+            LogCouldNotStop(ex);
         }
     }
 
@@ -71,13 +77,21 @@ public sealed class Gen24DataCollector(
         }
         catch (Exception ex)
         {
+            LogCouldNotStop(ex);
+        }
+    }
+
+    private void LogCouldNotStop(Exception ex)
+    {
+        if (logger.IsEnabled(LogLevel.Error))
+        {
             logger.LogError(ex, "Could not properly stop {ServiceName}", GetType().Name);
         }
     }
 
     public async Task StartAsync(CancellationToken token = default)
     {
-        await StopAsync(token);
+        await StopAsync(token).ConfigureAwait(false);
 
         // The connections and the polling intervals alike: the collector starts again on either, which also cuts
         // short a wait for a config read that was begun on the interval before.
@@ -86,12 +100,16 @@ public sealed class Gen24DataCollector(
 
         foreach (var connection in Connections)
         {
-            var gen24Service = IoC.Get<IGen24Service>();
+            var gen24Service = CreateService();
             gen24Service.Connection = connection;
             var gen24System = new Gen24System { Service = gen24Service };
             var semaphore = new SemaphoreSlim(1, 1);
             configReadRequests[gen24System] = new ReadNowRequest();
-            logger.LogInformation("Adding Gen24 inverter {WebConnection}", connection);
+
+            if (logger.IsEnabled(LogLevel.Information))
+            {
+                logger.LogInformation("Adding Gen24 inverter {WebConnection}", connection);
+            }
 
             // One per loop, handed down through the rounds the way the semaphore is, so that an inverter which is
             // simply switched off does not write the same stack trace on every one of them.
@@ -110,11 +128,19 @@ public sealed class Gen24DataCollector(
 
         if (inverter is null || !configReadRequests.TryGetValue(inverter, out var request))
         {
-            logger.LogDebug("Asked to read the config of {DeviceId} now, which this collector does not poll", deviceId);
+            if (logger.IsEnabled(LogLevel.Debug))
+            {
+                logger.LogDebug("Asked to read the config of {DeviceId} now, which this collector does not poll", deviceId);
+            }
+
             return;
         }
 
-        logger.LogInformation("Reading the config of {Entity} now: something was just written to it", inverter.DisplayName);
+        if (logger.IsEnabled(LogLevel.Information))
+        {
+            logger.LogInformation("Reading the config of {Entity} now: something was just written to it", inverter.DisplayName);
+        }
+
         request.Request();
     }
 
@@ -179,8 +205,12 @@ public sealed class Gen24DataCollector(
                     {
                         gen24System.Config = await ReadGen24Config(gen24System, semaphore, token).ConfigureAwait(false);
                     }
-                    catch (Exception ex) when (ex is not TaskCanceledException)
+                    catch (Exception ex) when (!token.IsCancellationRequested)
                     {
+                        // Whatever goes wrong while nobody has stopped the collector is a failure of this round
+                        // and nothing more. That includes a timeout, which HttpClient reports as a
+                        // TaskCanceledException: asked for by its type, it passed for a stop - the next round was
+                        // started all the same, and then this one disposed the semaphore under it.
                         failures.Log(logger, ex, "read the config", Gen24, gen24System.Service.Connection);
                         return;
                     }
@@ -198,7 +228,11 @@ public sealed class Gen24DataCollector(
                         dataControlService.AddOrUpdate(new ManagedDevice(gen24System, gen24System.Service.Connection, typeof(IGen24Service)));
 
                         failures.LogRecovery(logger, "read the sensors", Gen24, gen24System.Service.Connection);
-                        logger.LogDebug("{Entity} sensors updated in {Duration:N0} ms", gen24System.DisplayName, (DateTime.UtcNow - start).TotalMilliseconds);
+
+                        if (logger.IsEnabled(LogLevel.Debug))
+                        {
+                            logger.LogDebug("{Entity} sensors updated in {Duration:N0} ms", gen24System.DisplayName, (DateTime.UtcNow - start).TotalMilliseconds);
+                        }
 
                         if (gen24System.Sensors?.PrimaryPowerMeter?.DataTime != null)
                         {
@@ -248,9 +282,10 @@ public sealed class Gen24DataCollector(
                         }
                     }
                 }
-                catch (Exception ex) when (ex is not TaskCanceledException)
+                catch (Exception ex) when (!token.IsCancellationRequested)
                 {
-                    // It said "read the config" here too, which it was not: the config is read above.
+                    // It said "read the config" here too, which it was not: the config is read above. A timeout
+                    // lands here as well, for the reason given there.
                     failures.Log(logger, ex, "read the sensors", Gen24, gen24System.Service.Connection);
                 }
             }
@@ -269,6 +304,8 @@ public sealed class Gen24DataCollector(
         {
             // OperationCanceledException and not only its TaskCanceledException: ThrowIfCancellationRequested
             // above throws the base type, and uncaught it faulted the loop the moment the collector was stopped.
+            // Only a stop gets here - the handlers above keep everything else - which is what makes it safe to
+            // dispose the semaphore: no round follows this one.
             if (logger.IsEnabled(LogLevel.Information))
             {
                 logger.LogInformation(ex, "Updating {WebConnection} sensors stopped", gen24System.Service.Connection);
@@ -307,15 +344,21 @@ public sealed class Gen24DataCollector(
 
                 failures.LogRecovery(logger, "read the config", Gen24, gen24System.Service.Connection);
 
-                logger.LogInformation("{Entity} config updated in {Duration:N0} ms{OnRequest}", gen24System.DisplayName,
-                    (DateTime.UtcNow - startTime).TotalMilliseconds, wasAskedFor ? " on request" : string.Empty);
+                if (logger.IsEnabled(LogLevel.Information))
+                {
+                    logger.LogInformation("{Entity} config updated in {Duration:N0} ms{OnRequest}", gen24System.DisplayName,
+                        (DateTime.UtcNow - startTime).TotalMilliseconds, wasAskedFor ? " on request" : string.Empty);
+                }
             }
         }
         catch (OperationCanceledException ex) when (token.IsCancellationRequested)
         {
             // A stop, not a failure. TaskCanceledException from a delay and OperationCanceledException from a
             // semaphore both land here, which the old check for TaskCanceledException alone did not.
-            logger.LogInformation(ex, "Updating {WebConnection} config stopped", gen24System.Service.Connection);
+            if (logger.IsEnabled(LogLevel.Information))
+            {
+                logger.LogInformation(ex, "Updating {WebConnection} config stopped", gen24System.Service.Connection);
+            }
         }
         catch (Exception ex)
         {

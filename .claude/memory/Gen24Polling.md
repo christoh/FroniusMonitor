@@ -6,6 +6,8 @@ paths:
   - Fronius/Services/Gen24Service.cs
   - Fronius/Services/DigestAuthHttp.cs
   - HomeAutomationServer/Contracts/IGen24ConfigRefresher.cs
+  - HomeAutomationServerTests/UnitTests/Gen24DataCollectorTests.cs
+  - HomeAutomationServerTests/UnitTests/Fakes/FakeGen24Service.cs
 ---
 
 # How an inverter is polled
@@ -99,6 +101,34 @@ to sit *outside* the `try`, which faulted the task and made `StopAsync` throw wh
 inside now, and cancellation is caught as `OperationCanceledException` rather than `TaskCanceledException`: a
 delay throws the latter but a semaphore throws the former, and `catch (TaskCanceledException)` does not see it.
 
+## A timeout is not a stop either
+
+The other way round was wrong as well, until 2026-12-13. `HttpClient` reports a timeout as a
+`TaskCanceledException` although nobody has cancelled anything, and `DigestAuthHttp` retries once and lets the
+second one through - which is an inverter that has not answered for a minute. `Update` kept its failures with
+`catch (Exception ex) when (ex is not TaskCanceledException)`, so the timeout passed for a stop. The `finally`
+started the next round all the same, and then the round that had timed out reached the handler for a stop and
+**disposed the semaphore under the loops that went on**. Every config read after that failed with
+`ObjectDisposedException` until the collector was started again:
+
+- After a sensor read that timed out, the sensors went on and the config was never read again - not on its
+  interval and not after a write through the API (`ReadConfigNow`), so a setting that was saved did not reach
+  the clients.
+- After a timeout of the very first config read - an inverter that cannot be reached while the server starts -
+  the inverter was never published at all, also once it answered.
+
+Both handlers ask `when (!token.IsCancellationRequested)` now: whatever fails while nobody has stopped the
+collector is a failure of that round and nothing more, and only a stop reaches the handler that disposes the
+semaphore. **To tell a stop from a failure, ask the token and never the type of the exception** -
+`FritzBoxDataCollector` does the same.
+
+Two tests in `Gen24DataCollectorTests` hold this, and both were seen failing on the code before. They give the
+collector a `FakeGen24Service` through `CreateService`, which is there for that: a timeout cannot be arranged
+with a real service, and waiting for one takes a minute. **The fake gives up its thread before every answer, and
+it has to.** A round starts the next one from inside its own `finally`; with answers that come back at once the
+next round runs to its end before the first disposes anything, so the test of the first config read passed with
+the fault in place.
+
 ## An inverter that is switched off says so once
 
 Both loops fail on every round while an inverter is off, and both used to write a stack trace for it - one per
@@ -123,4 +153,8 @@ now says what it was actually doing.
 ## Still open
 
 - `lastLogTime`, which throttles the energy history file, is a field of the collector rather than of an inverter.
+- `Update` disposes the semaphore when it is stopped, and `UpdateConfig` may be in the middle of a config read
+  then. Its `semaphore.Release()` would throw `ObjectDisposedException`, which `UpdateConfig` logs as a failed
+  config read while the collector stops. Seen by reading on 2026-12-13, not reproduced; the semaphore belongs
+  to whoever waits for both loops, which is `StopAsync`.
   With more than one inverter they share it, so one can keep the other out of its own history file.
