@@ -3,7 +3,6 @@ using System.Text.Json;
 using De.Hochstaetter.Fronius.Models;
 using De.Hochstaetter.Fronius.Models.Gen24;
 using De.Hochstaetter.Fronius.Services;
-using De.Hochstaetter.HomeAutomationServer.Hubs;
 using De.Hochstaetter.HomeAutomationServer.Models.Authorization;
 using De.Hochstaetter.HomeAutomationServer.Services;
 using De.Hochstaetter.HomeAutomationServerTests.UnitTests.Fakes;
@@ -38,11 +37,6 @@ public sealed class HubGuestVisibilityTests : IAsyncLifetime
     private WebApplication app = null!;
     private Uri hubUri = null!;
     private HubTicketService tickets = null!;
-
-    private sealed class NoWattPilots : IWattPilotServices
-    {
-        public IWattPilotService? Find(string deviceId) => null;
-    }
 
     public async ValueTask InitializeAsync()
     {

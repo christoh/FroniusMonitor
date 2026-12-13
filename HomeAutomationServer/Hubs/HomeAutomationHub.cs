@@ -1,7 +1,4 @@
-using De.Hochstaetter.Fronius.Models.Charging;
-using De.Hochstaetter.Fronius.Models.ToshibaAc;
 using De.Hochstaetter.HomeAutomationServer.Models.Authorization;
-using De.Hochstaetter.HomeAutomationServer.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.SignalR;
 
@@ -33,9 +30,18 @@ public class HomeAutomationHub(IDataControlService controlService, IWattPilotSer
             await Groups.AddToGroupAsync(Context.ConnectionId, HubAuthentication.AllDevicesGroup).ConfigureAwait(false);
         }
 
-        foreach (var e in controlService.Entities.Where(e => seesAll || DeviceVisibility.IsVisibleToGuests(e.Value.Device)))
+        // The ids of one list, which no longer changes once it is handed out, and each device as it is when its turn
+        // comes: the collectors go on publishing while this sends. Read as it was when the greeting began, a device
+        // replaced meanwhile would arrive after the push that carried its newer state, and for the devices that are
+        // pushed only when they change that older state would stay on the client until the next change. A device
+        // withdrawn meanwhile is left out. One added meanwhile is not greeted and does not have to be: it is pushed
+        // to every connection SignalR knows, and it knows this one before OnConnectedAsync is called.
+        foreach (var id in controlService.Entities.Keys)
         {
-            await Clients.Caller.SendAsync(e.Value.Device.GetType().Name, e.Key, e.Value.Device).ConfigureAwait(false);
+            if (controlService.Entities.TryGetValue(id, out var managed) && (seesAll || DeviceVisibility.IsVisibleToGuests(managed.Device)))
+            {
+                await Clients.Caller.SendAsync(managed.Device.GetType().Name, id, managed.Device).ConfigureAwait(false);
+            }
         }
     }
 

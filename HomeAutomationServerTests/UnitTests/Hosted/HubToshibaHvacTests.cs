@@ -40,11 +40,6 @@ public sealed class HubToshibaHvacTests : IAsyncLifetime
     private string LivingRoomId => ((IHaveUniqueId)livingRoom).Id;
     private string BedroomId => ((IHaveUniqueId)bedroom).Id;
 
-    private sealed class NoWattPilots : IWattPilotServices
-    {
-        public IWattPilotService? Find(string deviceId) => null;
-    }
-
     public async ValueTask InitializeAsync()
     {
         var builder = WebApplication.CreateBuilder();

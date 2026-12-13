@@ -3,6 +3,7 @@ paths:
   - HomeAutomationServer/Hubs/**
   - HomeAutomationServer/Program.cs
   - HomeAutomationServer/Services/SignalRDispatcher.cs
+  - HomeAutomationServer/Services/DataControlService.cs
   - HomeAutomationServer/Models/Authorization/DeviceVisibility.cs
   - HomeAutomationServer/Models/Authorization/AuthorizationExtensions.cs
   - HomeAutomationServer/Controllers/Gen24Controller.cs
@@ -55,8 +56,37 @@ clients even if it tries.
   (`All` or the `AllDevicesGroup`, see "What a guest sees") and stays unrestricted. That is the server talking,
   not a client.
 - **Hub lifetime methods.** The filter implements only `InvokeMethodAsync`, so `OnConnectedAsync` keeps the real
-  `Clients` and can still replay the current device list to `Clients.Caller`.
+  `Clients` and can still replay the current device list to `Clients.Caller` - see "The greeting" below.
 - **`Hub.Groups`.** Joining or leaving a group sends nothing to anybody, so group membership is not restricted.
+
+## The greeting, and the list it reads
+
+`OnConnectedAsync` greets a connection with every device it may see, one send after the other, and it gives up
+its thread at every send while the collectors go on publishing. Two things follow, both since 2026-12-13.
+
+- **`IDataControlService.Entities` is a list that no longer changes once it is handed out.** It used to be the
+  dictionary the collectors write to, and a device added while somebody enumerated it ended the enumeration with
+  `Collection was modified` - for the greeting that meant `OnConnectedAsync` threw, and SignalR then closes the
+  connection and tells the client not to try again. `DataControlService` now copies the dictionary on the first
+  read after a change and hands the same copy to every reader until the next change, so reading costs nothing
+  while nothing changes. A reader that wants the state of *now* asks `Entities` again; one that holds a list has
+  the state of when it asked. The controllers and the collectors read it the same way.
+- **The greeting takes the ids of one list and each device as it is when its turn comes**
+  (`controlService.Entities.TryGetValue` per id). Reading the devices from the list as well would be wrong in a
+  way the dictionary was not: a device replaced during the greeting would be sent as it was *after* the push that
+  carried its newer state, and the Fritz!Box devices are pushed only when they change, so the older state would
+  stay on the client until the next change. A device withdrawn meanwhile is left out. One added meanwhile is not
+  in the greeting and does not have to be: `SignalRDispatcher` pushes it to every connection SignalR knows, and
+  SignalR knows a connection before it calls `OnConnectedAsync` (a user's connection has also joined
+  `AllDevicesGroup` before the first device is sent).
+
+`DataControlService.AddOrUpdate` decides **under the lock** whether a device is new. Looked up before it, two
+publications of the same new device could both report `DeviceAction.Add`.
+
+Tests: `UnitTests/HubGreetingTests` drives the real hub with a `RecordingHubCallerClients` whose `Sending` hook
+changes the registry when the first device arrives - the only way to put a change exactly between two sends -
+and `UnitTests/DataControlServiceTests` reads the list with a change between two of its devices. The test of the
+two publications at once takes its chances; it failed on the code before at the first attempt.
 
 ## Writing a new hub method
 
@@ -93,7 +123,8 @@ view of the data and not something the client handed you unchecked.
 `HomeAutomationServerTests` (xUnit) covers the rule on two levels, and both must stay green:
 
 - `UnitTests/ClientToServerOnlyHubFilterTests` drives the filter directly against a `RecordingHubCallerClients`
-  that writes down every send. A `[Theory]` walks all eleven ways a hub method can address somebody else and
+  that writes down every send (and hands each one to its `Sending` hook first, for a test that needs the
+  arguments or something to happen between two sends). A `[Theory]` walks all eleven ways a hub method can address somebody else and
   asserts nothing was recorded; further facts cover the caller still being answerable, the invoke that throws,
   `Hub.Clients` being restored (also when the hub method throws) and lifetime methods keeping the real `Clients`.
 - `UnitTests/Hosted/HubMessageDirectionTests` starts a real Kestrel host on `127.0.0.1:0` using

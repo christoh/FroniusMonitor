@@ -23,6 +23,13 @@ internal sealed class RecordingHubCallerClients : IHubCallerClients
         }
     }
 
+    /// <summary>
+    /// Called with the target, the method and the arguments of every send, before the send is written down. For a
+    /// test that has to see what was sent rather than only that something was, or that has something happen between
+    /// two sends of a series.
+    /// </summary>
+    public Action<string, string, object?[]>? Sending { get; set; }
+
     // A single instance, so a test can assert that the restricted wrapper hands out this very proxy.
     public ISingleClientProxy Caller { get; }
 
@@ -54,13 +61,15 @@ internal sealed class RecordingHubCallerClients : IHubCallerClients
 
     IClientProxy IHubClients<IClientProxy>.Client(string connectionId) => Client(connectionId);
 
-    private RecordingClientProxy Proxy(string target) => new(target, sent);
+    // Asked for at every send and not when the proxy is made: Caller is made before a test can set the hook.
+    private RecordingClientProxy Proxy(string target) => new(target, sent, (method, args) => Sending?.Invoke(target, method, args));
 }
 
-internal sealed class RecordingClientProxy(string target, List<string> sent) : ISingleClientProxy
+internal sealed class RecordingClientProxy(string target, List<string> sent, Action<string, object?[]> sending) : ISingleClientProxy
 {
     public Task SendCoreAsync(string method, object?[] args, CancellationToken cancellationToken = default)
     {
+        sending(method, args);
         Record($"{target}:{method}");
         return Task.CompletedTask;
     }

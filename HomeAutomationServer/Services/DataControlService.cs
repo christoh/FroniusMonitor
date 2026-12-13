@@ -35,15 +35,18 @@ public class DataControlService(ILogger<DataControlService> logger) : IDataContr
             snapshot = null;
         }
 
-        var displayName = entity.Device is IHaveDisplayName haveDisplayName ? haveDisplayName.DisplayName : id;
-
         if (isNew)
         {
-            logger.LogInformation("Adding new device {Device}", displayName);
+            if (logger.IsEnabled(LogLevel.Information))
+            {
+                logger.LogInformation("Adding new device {Device}", NameOf(id, entity));
+            }
         }
-        else
+        else if (logger.IsEnabled(LogLevel.Trace))
         {
-            logger.LogTrace("Updating device {Device}", displayName);
+            // Asked first for a reason beyond the rule: this runs on every poll of every device, and the name
+            // of an inverter is put together from its configuration each time it is asked for.
+            logger.LogTrace("Updating device {Device}", NameOf(id, entity));
         }
 
         DeviceUpdate?.Invoke(this, new DeviceUpdateEventArgs(id, entity, isNew ? DeviceAction.Add : DeviceAction.Change));
@@ -69,14 +72,21 @@ public class DataControlService(ILogger<DataControlService> logger) : IDataContr
         
         if (success && entity is not null)
         {
-            logger.LogInformation("Removing device {Device}", entity.Device is IHaveDisplayName haveDisplayName ? haveDisplayName.DisplayName : id);
+            if (logger.IsEnabled(LogLevel.Information))
+            {
+                logger.LogInformation("Removing device {Device}", NameOf(id, entity));
+            }
+
             DeviceUpdate?.Invoke(this, new DeviceUpdateEventArgs(id, entity, DeviceAction.Delete));
         }
-        else
+        else if (logger.IsEnabled(LogLevel.Trace))
         {
-            logger.LogTrace("Could not remove device {Device}", entity?.Device is IHaveDisplayName haveDisplayName ? haveDisplayName.DisplayName : id);
+            logger.LogTrace("Could not remove device {Device}", NameOf(id, entity));
         }
     }
+
+    /// <summary>What the log calls a device: its name where it has one, otherwise the id it is published under.</summary>
+    private static string NameOf(string id, ManagedDevice? entity) => entity?.Device is IHaveDisplayName named ? named.DisplayName : id;
 
     public async ValueTask AddOrUpdateAsync(IEnumerable<ManagedDevice> entities, CancellationToken token = default)
     {
