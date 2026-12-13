@@ -23,6 +23,10 @@ Step 2 of `.claude/plans/FritzBoxUsp-plan.md`. The provider of the box in Switze
 server in Neufahrn does that now by itself. Built on 2026-10-27; the plan has the decisions (D10, D11) and the live
 test that everything here rests on.
 
+`FritzBox/Internet/IgdClient.cs` in the same folder has nothing to do with the watchdog: it reads a box's name and
+public addresses over UPnP for the box as a device of its own ([[FritzBox.Router]]). It could tell whether a box has an
+IPv4 address at all; whether the Swiss box's IGD answers through the tunnel has not been tried.
+
 ## Switching IPv6: `FritzBox/Internet/Ipv6Client.cs`
 
 - **The web interface's own request**, captured in the browser: `GET` and `PUT`

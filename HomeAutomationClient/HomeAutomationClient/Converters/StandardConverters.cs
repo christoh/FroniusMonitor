@@ -215,3 +215,18 @@ public class ColorConverter : ConverterBase
         };
     }
 }
+
+/// <summary>
+/// Lets a long network address wrap between its groups rather than inside one: puts a zero-width space after every
+/// colon, which is a line break opportunity and draws nothing. An IPv6 address does not fit the width of a small
+/// card in one line, and without a break opportunity of its own the text would be cut in the middle of a group.
+/// </summary>
+public class WrapAddress : ConverterBase
+{
+    private const string BreakOpportunity = "\u200B";
+
+    public override object? Convert(object? value, Type targetType, object? parameter, CultureInfo culture)
+    {
+        return value is string address ? address.Replace(":", ":" + BreakOpportunity, StringComparison.Ordinal) : value;
+    }
+}

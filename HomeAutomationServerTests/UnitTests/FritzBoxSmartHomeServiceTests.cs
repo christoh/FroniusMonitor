@@ -628,6 +628,7 @@ public sealed class FritzBoxSmartHomeServiceTests
     [InlineData(nameof(IFritzBoxService.SetLevel))]
     [InlineData(nameof(IFritzBoxService.SetColorTemperature))]
     [InlineData(nameof(IFritzBoxService.SetColor))]
+    [InlineData(nameof(IFritzBoxService.GetRouter))]
     public async Task Without_a_connection_every_method_throws_an_InvalidOperationException_and_sends_nothing(string operation)
     {
         var box = new FakeBox(Os825);
@@ -803,6 +804,9 @@ public sealed class FritzBoxSmartHomeServiceTests
                 break;
             case nameof(IFritzBoxService.SetColor):
                 await service.SetColor(LampAin, 120, 0.5, token);
+                break;
+            case nameof(IFritzBoxService.GetRouter):
+                await service.GetRouter(token);
                 break;
             default:
                 throw new ArgumentOutOfRangeException(nameof(operation), operation, null);

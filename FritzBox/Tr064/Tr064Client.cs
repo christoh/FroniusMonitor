@@ -97,13 +97,7 @@ public sealed class Tr064Client : IDisposable
     )
     {
         var service = GetService(serviceName);
-
-        using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(controlBaseUri, service.ControlUrl))
-        {
-            Content = new StringContent(Tr064Soap.CreateRequest(service.ServiceType, action, arguments, secondFactorToken), Encoding.UTF8, "text/xml"),
-        };
-
-        request.Headers.TryAddWithoutValidation("SOAPACTION", $"\"{service.ServiceType}#{action}\"");
+        using var request = Tr064Soap.CreateHttpRequest(new Uri(controlBaseUri, service.ControlUrl), service.ServiceType, action, arguments, secondFactorToken);
 
         if (logger.IsEnabled(LogLevel.Debug))
         {
@@ -117,15 +111,7 @@ public sealed class Tr064Client : IDisposable
             throw new UnauthorizedAccessException($"The box refused the credentials for {serviceName}:{action}");
         }
 
-        var xml = await response.Content.ReadAsStringAsync(token).ConfigureAwait(false);
-
-        // A SOAP fault comes with status 500 and is turned into a Tr064Exception by ParseResponse.
-        if (!response.IsSuccessStatusCode && response.StatusCode != HttpStatusCode.InternalServerError)
-        {
-            response.EnsureSuccessStatusCode();
-        }
-
-        return Tr064Soap.ParseResponse(xml, action);
+        return await Tr064Soap.ReadResponseAsync(response, action, token).ConfigureAwait(false);
     }
 
     /// <summary>

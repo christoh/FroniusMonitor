@@ -61,7 +61,8 @@ speaks the language of the power flow page:
   version, which had the colour on the `Grid` inside and `ClipToBounds` on the frame. Clipping does not help: it
   cuts at the outer edge of the frame, so the line under the panel's corner stays covered. Since then
   `BackgroundProvider`, the element the code behind colours, **is** the `Border.DeviceFrame` in `InverterControl`,
-  `SmartMeterControl`, `WattPilotControl` and `PowerConsumer`. `ToshibaHvacControl` keeps it on its `Grid`, whose
+  `SmartMeterControl`, `WattPilotControl`, `PowerConsumer` and `FritzBoxRouterControl` (the card of a FRITZ!Box
+  itself, since 2026-12-13, see [[FritzBox.Router]]). `ToshibaHvacControl` keeps it on its `Grid`, whose
   margin of 2 holds the corners clear of the line - and shows the ground as a thin ring, as it always has.
 - The tabs of a card are grey, the selected one a light blue; the units are the slate of the labels, the needle
   the orange of the dark variant; the battery and the on/off switch have colours of the same family.

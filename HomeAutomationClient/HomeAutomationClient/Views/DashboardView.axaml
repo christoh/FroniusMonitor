@@ -48,6 +48,18 @@
 			</c:DeferredContent>
 		</DataTemplate>
 
+		<!-- A FRITZ!Box itself: its name and public addresses. Nothing to switch, so no commands. -->
+		<DataTemplate DataType="{x:Type m:KeyedFritzBoxRouter}">
+			<c:DeferredContent>
+				<Template x:DataType="m:KeyedFritzBoxRouter">
+					<c:FritzBoxRouterControl Width="{StaticResource ControlWidth}"
+					                         Device="{Binding Device}"
+					                         DeviceKey="{Binding Key}"
+					                         Margin="{StaticResource ControlMargin}" />
+				</Template>
+			</c:DeferredContent>
+		</DataTemplate>
+
 		<!-- FritzBox -->
 		<DataTemplate DataType="{x:Type m:KeyedFritzBoxDevice}">
 			<c:DeferredContent>

@@ -18,7 +18,7 @@ namespace De.Hochstaetter.HomeAutomationServerTests.UnitTests.Hosted;
 /// <summary>
 /// What a guest is sent over the hub, against the real <see cref="HomeAutomationHub"/> and the real
 /// <see cref="SignalRDispatcher"/> on a real connection: the inverters, on the greeting and on every push, and
-/// never an outlet. A user beside them gets both.
+/// never an outlet nor a FRITZ!Box itself, whose public addresses lead to the house. A user beside them gets all of it.
 /// </summary>
 /// <remarks>
 /// The negative assertions - "the guest never got the outlet" - are kept honest without sleeping: the test waits
@@ -29,6 +29,7 @@ public sealed class HubGuestVisibilityTests : IAsyncLifetime
 {
     private const string InverterId = "Fronius;Symo_GEN24;12345";
     private const string OutletId = "AVM;FRITZ!DECT_200;98765";
+    private const string RouterId = FritzBoxRouterFixtures.RouterId;
 
     private readonly User member = TestUsers.Create("bob", Roles.User);
     private readonly User guest = TestUsers.Create("eve", Roles.Guest);
@@ -47,6 +48,7 @@ public sealed class HubGuestVisibilityTests : IAsyncLifetime
     {
         controlService.AddOrUpdate(InverterId, new ManagedDevice(new Gen24System(), null, typeof(IGen24Service)));
         controlService.AddOrUpdate(OutletId, new ManagedDevice(new FritzBoxDevice { Ain = "11657 0240192" }, null, typeof(IFritzBoxService)));
+        controlService.AddOrUpdate(RouterId, new ManagedDevice(FritzBoxRouterFixtures.Router(), null, typeof(IFritzBoxService)));
 
         var builder = WebApplication.CreateBuilder();
         builder.Logging.AddTestOutput(LogLevel.Information);
@@ -88,6 +90,7 @@ public sealed class HubGuestVisibilityTests : IAsyncLifetime
         await eve.WaitFor(nameof(Gen24System), 2);
 
         Assert.Equal(0, eve.Count(nameof(FritzBoxDevice)));
+        Assert.Equal(0, eve.Count(nameof(FritzBoxRouter)));
     }
 
     [Fact]
@@ -97,6 +100,7 @@ public sealed class HubGuestVisibilityTests : IAsyncLifetime
 
         await bob.WaitFor(nameof(Gen24System), 1);
         await bob.WaitFor(nameof(FritzBoxDevice), 1);
+        await bob.WaitFor(nameof(FritzBoxRouter), 1);
     }
 
     [Fact]
@@ -139,7 +143,7 @@ public sealed class HubGuestVisibilityTests : IAsyncLifetime
         {
             this.connection = connection;
 
-            foreach (var method in new[] { nameof(Gen24System), nameof(FritzBoxDevice) })
+            foreach (var method in new[] { nameof(Gen24System), nameof(FritzBoxDevice), nameof(FritzBoxRouter) })
             {
                 var captured = method;
                 connection.On<string, JsonElement>(captured, (_, _) => counts.AddOrUpdate(captured, 1, (_, n) => n + 1));

@@ -1,5 +1,6 @@
 using System.Xml.Serialization;
 using De.Hochstaetter.FritzBox.Http;
+using De.Hochstaetter.FritzBox.Internet;
 using De.Hochstaetter.Fronius.Contracts;
 using De.Hochstaetter.Fronius.Models;
 using De.Hochstaetter.Fronius.Models.Settings;
@@ -16,17 +17,22 @@ public sealed class FritzBoxSmartHomeService : IFritzBoxService, IDisposable
     private static readonly Version restApiVersion = new(8, 20);
     private static readonly XmlSerializer ahaSerializer = new(typeof(FritzBoxDeviceList));
 
+    /// <summary>How long the box's UPnP IGD may take to answer. It is in the LAN and answers within milliseconds.</summary>
+    private static readonly TimeSpan igdTimeout = TimeSpan.FromSeconds(10);
+
     private readonly ILogger logger;
     private readonly Func<FritzBoxHttpClientOptions, FritzBoxHttpClient> createClient;
+    private readonly Func<Uri, IgdClient> createIgd;
     private readonly Lock gate = new();
     private Box? box;
 
     public FritzBoxSmartHomeService(ILoggerFactory loggerFactory) : this(loggerFactory, options => new FritzBoxHttpClient(options, loggerFactory.CreateLogger<FritzBoxHttpClient>())) { }
 
-    internal FritzBoxSmartHomeService(ILoggerFactory loggerFactory, Func<FritzBoxHttpClientOptions, FritzBoxHttpClient> createClient)
+    internal FritzBoxSmartHomeService(ILoggerFactory loggerFactory, Func<FritzBoxHttpClientOptions, FritzBoxHttpClient> createClient, Func<Uri, IgdClient>? createIgd = null)
     {
         logger = loggerFactory.CreateLogger<FritzBoxSmartHomeService>();
         this.createClient = createClient;
+        this.createIgd = createIgd ?? (boxUri => new IgdClient(boxUri, igdTimeout));
     }
 
     public event EventHandler? CommandSent;
@@ -100,6 +106,37 @@ public sealed class FritzBoxSmartHomeService : IFritzBoxService, IDisposable
             $"switchcmd=setunmappedcolor&hue={hue}&saturation={saturationAbsolute}&duration=0",
             token
         );
+    }
+
+    /// <summary>
+    /// The box itself. What it is comes from <c>jason_boxinfo.xml</c>, its name and its public addresses from its UPnP
+    /// IGD (<see cref="IgdClient"/>). Neither needs a login, so this works for a box user without any right; the IGD
+    /// answers only in the LAN, though, and only with the box's UPnP status information switched on.
+    /// </summary>
+    /// <exception cref="InvalidDataException">The box does not say what it is: no model or no serial number, which make its device id.</exception>
+    public async Task<FritzBoxRouter> GetRouter(CancellationToken token = default)
+    {
+        var current = GetBox();
+
+        var info = await current.Http.GetBoxInfoAsync(token).ConfigureAwait(false) ??
+                   throw new InvalidDataException($"The box at {current.BaseUri} does not tell what it is: jason_boxinfo.xml is missing or not XML");
+
+        // Model and serial number are the device id. Both are a must: a box that once left one out would appear under
+        // another id, and a client keeps a device that was withdrawn until it logs in again.
+        var model = info.Name ?? throw new InvalidDataException($"The box at {current.BaseUri} names no model in jason_boxinfo.xml");
+        var serialNumber = info.SerialNumber ?? throw new InvalidDataException($"The box at {current.BaseUri} names no serial number in jason_boxinfo.xml");
+        var internet = await current.Igd.GetInternetStatusAsync(token).ConfigureAwait(false);
+
+        return new FritzBoxRouter
+        {
+            Manufacturer = FritzBoxRouter.AvmManufacturer,
+            Model = model,
+            SerialNumber = serialNumber,
+            DisplayName = internet.FriendlyName ?? model,
+            IsPresent = true,
+            PublicIpv4Address = internet.PublicIpv4Address?.ToString(),
+            PublicIpv6Address = internet.PublicIpv6Address?.ToString(),
+        };
     }
 
     public void Dispose()
@@ -190,7 +227,7 @@ public sealed class FritzBoxSmartHomeService : IFritzBoxService, IDisposable
                 AcceptUntrustedCertificate = new UntrustedCertificatePolicy(baseUri, connection.CertificateFingerprint, logger).Accept,
             });
 
-            return box = new Box(key, http);
+            return box = new Box(key, http, createIgd);
         }
     }
 
@@ -198,15 +235,19 @@ public sealed class FritzBoxSmartHomeService : IFritzBoxService, IDisposable
     private static int ToRange(double value, int minimum, int maximum) => double.IsNaN(value) ? minimum : (int)Math.Clamp(Math.Round(value, MidpointRounding.AwayFromZero), minimum, maximum);
 
     /// <summary>One connection to one box, with what was learned about it.</summary>
-    private sealed class Box((string, string, string, string?) key, FritzBoxHttpClient http) : IDisposable
+    private sealed class Box((string, string, string, string?) key, FritzBoxHttpClient http, Func<Uri, IgdClient> createIgd) : IDisposable
     {
         /// <summary>The unit UIDs of the REST API by their AIN without spaces, as callers may write it either way.</summary>
         private readonly ConcurrentDictionary<string, string> unitUids = new();
+
+        /// <summary>Made when the box itself is first asked for, which the WPF app never does.</summary>
+        private readonly Lazy<IgdClient> igd = new(() => createIgd(http.BaseUri), LazyThreadSafetyMode.ExecutionAndPublication);
 
         public (string, string, string, string?) Key => key;
         public FritzBoxHttpClient Http => http;
         public SmartHomeClient SmartHome { get; } = new(http);
         public Uri BaseUri { get; } = http.BaseUri;
+        public IgdClient Igd => igd.Value;
         public bool? UsesRestApi { get; set; }
         public Version? FritzOsVersion { get; set; }
         public bool ReportedUnknownVersion { get; set; }
@@ -236,6 +277,14 @@ public sealed class FritzBoxSmartHomeService : IFritzBoxService, IDisposable
             return unitUids.GetValueOrDefault(Compact(ain), ain);
         }
 
-        public void Dispose() => http.Dispose();
+        public void Dispose()
+        {
+            http.Dispose();
+
+            if (igd.IsValueCreated)
+            {
+                igd.Value.Dispose();
+            }
+        }
     }
 }

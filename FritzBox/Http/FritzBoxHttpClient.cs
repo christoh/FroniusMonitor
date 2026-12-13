@@ -58,7 +58,13 @@ public sealed class FritzBoxHttpClient : IDisposable
     /// is hardware 254 with FRITZ!OS 8.25. <see langword="null"/> when the box does not have the file or it says
     /// nothing readable.
     /// </summary>
-    public async Task<Version?> GetFritzOsVersionAsync(CancellationToken token = default)
+    public async Task<Version?> GetFritzOsVersionAsync(CancellationToken token = default) => (await GetBoxInfoAsync(token).ConfigureAwait(false))?.FritzOsVersion;
+
+    /// <summary>
+    /// What <c>jason_boxinfo.xml</c> says about the box, which it tells anyone without a login. <see langword="null"/>
+    /// when the box does not have the file or it is not XML; an element it lacks is <see langword="null"/> in the result.
+    /// </summary>
+    public async Task<FritzBoxInfo?> GetBoxInfoAsync(CancellationToken token = default)
     {
         using var response = await httpClient.GetAsync("jason_boxinfo.xml", token).ConfigureAwait(false);
 
@@ -78,7 +84,15 @@ public sealed class FritzBoxHttpClient : IDisposable
             return null;
         }
 
-        var parts = (document.Root?.Elements().FirstOrDefault(e => e.Name.LocalName == "Version")?.Value ?? string.Empty).Split('.');
+        return new FritzBoxInfo(Value("Name"), Value("Serial"), ParseFritzOsVersion(Value("Version")));
+
+        string? Value(string name) => document.Root?.Elements().FirstOrDefault(e => e.Name.LocalName == name)?.Value.Trim() is { Length: > 0 } value ? value : null;
+    }
+
+    /// <summary>FRITZ!OS major and minor from <c>&lt;hardware&gt;.&lt;major&gt;.&lt;minor&gt;</c>, <see langword="null"/> for anything else.</summary>
+    private static Version? ParseFritzOsVersion(string? version)
+    {
+        var parts = (version ?? string.Empty).Split('.');
 
         return parts.Length >= 3 &&
                int.TryParse(parts[1], NumberStyles.None, CultureInfo.InvariantCulture, out var major) &&

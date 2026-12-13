@@ -127,6 +127,9 @@ public interface IWebClientService : IDisposable
     Task<ApiResult<bool>> SetHsv(string deviceId, double? hueDegrees = null, double? saturation = null, double? value = null, CancellationToken token = default);
     Task<ApiResult<IDictionary<string, FritzBoxDevice>>> GetFritzBoxDevices(CancellationToken token = default);
 
+    /// <summary>The FRITZ!Boxes themselves, with their public addresses, by device id.</summary>
+    Task<ApiResult<IDictionary<string, FritzBoxRouter>>> GetFritzBoxRouters(CancellationToken token = default);
+
     #endregion
     
     #region GEN24

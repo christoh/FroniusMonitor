@@ -12,17 +12,11 @@
 		<Border x:Name="BackgroundProvider" Classes="DeviceFrame" Width="110">
 			<Grid RowDefinitions="Auto,Auto,Auto,Auto,Auto">
 
-				<Grid.Styles>
-					<Style Selector="Viewbox">
-						<Setter Property="StretchDirection" Value="DownOnly" />
-						<Setter Property="Margin" Value="4,0" />
-					</Style>
-				</Grid.Styles>
-				<Viewbox Grid.Row="0">
-					<TextBlock FontSize="8" TextAlignment="Center" Text="{Binding Path=Device.Model, FallbackValue='---'}" />
+				<Viewbox Grid.Row="0" Classes="CardTitle">
+					<TextBlock Text="{Binding Path=Device.Model, FallbackValue='---'}" />
 				</Viewbox>
-				<Viewbox Grid.Row="1">
-					<TextBlock FontSize="8" TextAlignment="Center" Text="{Binding Path=Device.DisplayName, FallbackValue=---}" />
+				<Viewbox Grid.Row="1" Classes="CardTitle">
+					<TextBlock Text="{Binding Path=Device.DisplayName, FallbackValue=---}" />
 				</Viewbox>
 
 				<ToggleButton IsEnabled="{Binding Path=Device.IsSwitchingEnabled, FallbackValue={x:False}}"
@@ -246,18 +240,7 @@
 
 				</Grid>
 
-				<Grid IsVisible="{Binding Path=Device.CanMeasurePower, FallbackValue={x:True}}" Grid.Row="4" Background="{DynamicResource Lcd}" Margin="4,2,4,4" RowDefinitions="Auto,Auto,Auto,Auto,Auto" ColumnDefinitions="Auto,*,Auto">
-					<Grid.Styles>
-                        <Style Selector="TextBlock.Fixed">
-                            <Setter Property="FontFeatures" Value="+tnum" />
-                        </Style>
-                        
-                        <Style Selector="TextBlock">
-							<Setter Property="Foreground" Value="{DynamicResource ForegroundBrush}" />
-							<Setter Property="FontSize" Value="8" />
-						</Style>
-					</Grid.Styles>
-
+				<Grid IsVisible="{Binding Path=Device.CanMeasurePower, FallbackValue={x:True}}" Grid.Row="4" Classes="Lcd" RowDefinitions="Auto,Auto,Auto,Auto,Auto" ColumnDefinitions="Auto,*,Auto">
 					<TextBlock Grid.Row="0" Grid.Column="0" Text="{x:Static p:Resources.Power}" />
 					<TextBlock Grid.Row="0" Grid.Column="1" HorizontalAlignment="Right" Classes="Fixed">
 						<Run Text="{Binding Path=Device.ActivePower, StringFormat=N1, ConverterCulture={x:Static gl:CultureInfo.CurrentCulture}, TargetNullValue=---, Mode=OneWay, FallbackValue=---}" />

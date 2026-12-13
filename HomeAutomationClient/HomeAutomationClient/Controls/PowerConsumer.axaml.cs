@@ -70,17 +70,7 @@ public partial class PowerConsumer : DeviceControlBase
         switch (e.Property.Name)
         {
             case nameof(Device):
-                if (e.OldValue is INotifyPropertyChanged oldDevice)
-                {
-                    oldDevice.PropertyChanged -= OnDevicePropertyChanged;
-                }
-
-                if (e.NewValue is INotifyPropertyChanged newDevice)
-                {
-                    newDevice.PropertyChanged += OnDevicePropertyChanged;
-                    OnDevicePropertyChanged(Device, new PropertyChangedEventArgs(string.Empty));
-                }
-
+                FollowDevice(e);
                 break;
         }
     }
@@ -97,18 +87,6 @@ public partial class PowerConsumer : DeviceControlBase
             : Device.IsTurnedOn == null || Device.IsTurnedOn.Value
                 ? OuterRunning
                 : OuterOther;
-    }
-
-    private void OnDevicePropertyChanged(object? sender, PropertyChangedEventArgs e)
-    {
-        if (e.PropertyName == string.Empty)
-        {
-            Dispatcher.UIThread.InvokeAsync(() =>
-            {
-                ChangeOuter();
-                ChangeInner();
-            });
-        }
     }
 
     private async void OnPowerButtonClick(object sender, RoutedEventArgs e)

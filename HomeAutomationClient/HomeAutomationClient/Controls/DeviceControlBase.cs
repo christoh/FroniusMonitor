@@ -125,4 +125,36 @@ public abstract class DeviceControlBase : UserControl
 
     protected abstract void ChangeInner();
     protected abstract void ChangeOuter();
+
+    /// <summary>
+    /// For a card whose device takes the server's values with <c>CopyFrom</c>: lets go of the device the card showed
+    /// and follows the one it shows now, so that the frame and the panel are painted again - on the UI thread - whenever
+    /// the device has taken new values. <c>CopyFrom</c> announces them all at once with an empty property name, and that
+    /// is the only notification this answers. Call it when the property that holds the device changes.
+    /// </summary>
+    protected void FollowDevice(AvaloniaPropertyChangedEventArgs e)
+    {
+        if (e.OldValue is INotifyPropertyChanged oldDevice)
+        {
+            oldDevice.PropertyChanged -= OnFollowedDevicePropertyChanged;
+        }
+
+        if (e.NewValue is INotifyPropertyChanged newDevice)
+        {
+            newDevice.PropertyChanged += OnFollowedDevicePropertyChanged;
+            OnFollowedDevicePropertyChanged(newDevice, new PropertyChangedEventArgs(string.Empty));
+        }
+    }
+
+    private void OnFollowedDevicePropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == string.Empty)
+        {
+            Dispatcher.UIThread.InvokeAsync(() =>
+            {
+                ChangeOuter();
+                ChangeInner();
+            });
+        }
+    }
 }

@@ -62,6 +62,33 @@
         <Setter Property="CornerRadius" Value="{DynamicResource DeviceCornerRadius}"/>
     </Style>
 
+    <!-- The small cards of the dashboard's lower part (PowerConsumer, FritzBoxRouterControl): two title lines at the
+         top - what the device is and what it is called - each shrunk to fit and never grown, and the readout below
+         them on the Lcd ground, whose numbers keep their width (+tnum) so that a changing figure does not jitter. -->
+    <Style Selector="Viewbox.CardTitle">
+        <Setter Property="StretchDirection" Value="DownOnly"/>
+        <Setter Property="Margin" Value="4,0"/>
+    </Style>
+
+    <Style Selector="Viewbox.CardTitle TextBlock">
+        <Setter Property="FontSize" Value="8"/>
+        <Setter Property="TextAlignment" Value="Center"/>
+    </Style>
+
+    <Style Selector="Grid.Lcd">
+        <Setter Property="Background" Value="{DynamicResource Lcd}"/>
+        <Setter Property="Margin" Value="4,2,4,4"/>
+    </Style>
+
+    <Style Selector="Grid.Lcd TextBlock">
+        <Setter Property="Foreground" Value="{DynamicResource ForegroundBrush}"/>
+        <Setter Property="FontSize" Value="8"/>
+    </Style>
+
+    <Style Selector="Grid.Lcd TextBlock.Fixed">
+        <Setter Property="FontFeatures" Value="+tnum"/>
+    </Style>
+
     <!-- The ground of every page, which the cards and tiles stand on. Fluent paints a page white or black by itself;
          the light variant wants a grey for the white cards to stand off. A page that brings its own ground sets it
          on itself and wins over this - PowerFlowView does. :is, because a page is a subclass of ContentPage. -->
