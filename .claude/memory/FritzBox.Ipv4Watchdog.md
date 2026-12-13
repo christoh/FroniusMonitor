@@ -25,7 +25,8 @@ test that everything here rests on.
 
 `FritzBox/Internet/IgdClient.cs` in the same folder has nothing to do with the watchdog: it reads a box's name and
 public addresses over UPnP for the box as a device of its own ([[FritzBox.Router]]). It could tell whether a box has an
-IPv4 address at all; whether the Swiss box's IGD answers through the tunnel has not been tried.
+IPv4 address at all. The IGD of the box in Neufahrn answers from the Swiss LAN through the boxes' tunnel (2026-12-13);
+the Swiss box's own IGD from Neufahrn has not been tried.
 
 ## Switching IPv6: `FritzBox/Internet/Ipv6Client.cs`
 

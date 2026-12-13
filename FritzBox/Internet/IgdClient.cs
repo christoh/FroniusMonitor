@@ -14,7 +14,7 @@ public sealed record IgdInternetStatus(string? FriendlyName, IPAddress? PublicIp
 /// The box's UPnP Internet Gateway Device (IGD) on port 49000 of its LAN address: its name and the public addresses of
 /// its internet connection. It answers without a login, but only while <c>Home Network &gt; Network &gt; Network
 /// Settings &gt; Transmit status information over UPnP</c> (<c>Statusinformationen über UPnP übertragen</c>) is on, and
-/// only in the LAN.
+/// only at the box's own address: in its LAN, or through a VPN into it, but not through a reverse proxy.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -128,7 +128,7 @@ public sealed class IgdClient : IDisposable
 
     private HttpRequestException NotAnswering(string reason, Exception inner, HttpStatusCode? status) => new
     (
-        $"The UPnP interface of the box at {BaseUri} does not answer ({reason}). It answers only in the LAN, at the box's own address, " +
+        $"The UPnP interface of the box at {BaseUri} does not answer ({reason}). It answers only at the box's own address (in its LAN or through a VPN), " +
         "and only with 'Transmit status information over UPnP' switched on (Home Network > Network > Network Settings; " +
         "'Statusinformationen über UPnP übertragen' in a German box).",
         inner,

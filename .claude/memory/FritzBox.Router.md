@@ -50,8 +50,10 @@ estimate again unless Christoph brings it up.
 - **The UPnP IGD (`IgdClient`, `FritzBox/Internet`) is the only documented way to the IPv6 address**: TR-064's
   `WANIPConnection`/`WANPPPConnection` have `GetExternalIPAddress` for IPv4 but no IPv6 action. It answers without a
   login, on plain http port 49000 of the **host** of the connection's `BaseUrl`, whatever scheme and port that has.
-- **It answers only in the LAN, and only while "Transmit status information over UPnP" is on** (Home Network >
-  Network > Network Settings; "Statusinformationen über UPnP übertragen" in a German box). It is on in Neufahrn. A box
+- **It answers only at the box's own address, and only while "Transmit status information over UPnP" is on** (Home Network >
+  Network > Network Settings; "Statusinformationen über UPnP übertragen" in a German box). It is on in Neufahrn, and
+  the box answered from the Swiss LAN through the boxes' WireGuard tunnel as well (2026-12-13), so a VPN into the LAN
+  is enough. A box
   reached through `https://fritzbox.hochstaetter.de` (nginx on AWS) has no IGD there, so the box itself fails while
   its smart home works. The exception message names the setting.
 - `igddesc.xml` has the shape of TR-064's `tr64desc.xml` and is read with `Tr064Description.Parse`: the root device's
@@ -123,6 +125,12 @@ and a box that once left one out would appear under another id - which a client 
   its styles into `Controls.axaml`, apart from the switch's animation, which differs between two renders of the
   same code too.
 
+## Deployed
+
+On 2026-12-13 with `master` b8cea8cc: the server on the Pi logged "Adding new device FB5690-Fiber" right after its
+start, with no error of the IGD, and the browser client on amazon2 came up healthy. The images were the publish
+workflow's (run 49120350746).
+
 ## Tests
 
 - `FritzBoxRouterTests`: `IgdClient` against a fake IGD in the box's own shapes (the requests and the SOAP actions,
@@ -141,7 +149,8 @@ and a box that once left one out would appear under another id - which a client 
   (`OnFritzBoxRouterUpdate` is internal for it).
 - `HubGuestVisibilityTests`: a guest is never sent a box, a user is.
 - `FritzBoxSystemTests.The_box_itself_tells_its_name_and_its_public_addresses_without_a_login`: against the real box,
-  no password needed; LAN only. Passed on 2026-12-13.
+  no password needed; the box's own address only. Passed on 2026-12-13 from the Swiss LAN (192.168.3.x), through the
+  boxes' WireGuard tunnel to 192.168.44.11.
 
 ## Not done
 

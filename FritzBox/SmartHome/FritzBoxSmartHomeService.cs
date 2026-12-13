@@ -17,7 +17,7 @@ public sealed class FritzBoxSmartHomeService : IFritzBoxService, IDisposable
     private static readonly Version restApiVersion = new(8, 20);
     private static readonly XmlSerializer ahaSerializer = new(typeof(FritzBoxDeviceList));
 
-    /// <summary>How long the box's UPnP IGD may take to answer. It is in the LAN and answers within milliseconds.</summary>
+    /// <summary>How long the box's UPnP IGD may take to answer. It is the box's own address and answers within milliseconds.</summary>
     private static readonly TimeSpan igdTimeout = TimeSpan.FromSeconds(10);
 
     private readonly ILogger logger;
@@ -111,7 +111,7 @@ public sealed class FritzBoxSmartHomeService : IFritzBoxService, IDisposable
     /// <summary>
     /// The box itself. What it is comes from <c>jason_boxinfo.xml</c>, its name and its public addresses from its UPnP
     /// IGD (<see cref="IgdClient"/>). Neither needs a login, so this works for a box user without any right; the IGD
-    /// answers only in the LAN, though, and only with the box's UPnP status information switched on.
+    /// answers only at the box's own address, though, and only with the box's UPnP status information switched on.
     /// </summary>
     /// <exception cref="InvalidDataException">The box does not say what it is: no model or no serial number, which make its device id.</exception>
     public async Task<FritzBoxRouter> GetRouter(CancellationToken token = default)
