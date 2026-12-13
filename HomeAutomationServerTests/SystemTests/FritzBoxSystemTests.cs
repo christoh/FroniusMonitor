@@ -79,9 +79,10 @@ public sealed class FritzBoxSystemTests(ITestOutputHelper output) : IDisposable
 
     /// <summary>
     /// Reads the box itself - <c>jason_boxinfo.xml</c> and the UPnP IGD on port 49000 - which needs no login either, so
-    /// no password. The IGD answers only in the LAN, and only while the box has "Transmit status information over UPnP"
-    /// on; this test therefore fails through <c>https://fritzbox.hochstaetter.de</c>, which reaches the web interface
-    /// alone. The addresses go to the output, not into an assertion: they are the provider's to change.
+    /// no password. The IGD answers only at the box's own address (in its LAN or through a VPN, as from the Swiss LAN
+    /// through the boxes' WireGuard tunnel), and only while the box has "Transmit status information over UPnP" on; this
+    /// test therefore fails through <c>https://fritzbox.hochstaetter.de</c>, which reaches the web interface alone. The
+    /// addresses go to the output, not into an assertion: they are the provider's to change.
     /// </summary>
     [SystemFact]
     public async Task The_box_itself_tells_its_name_and_its_public_addresses_without_a_login()

@@ -160,7 +160,7 @@ server's web API like the apps. Christoph watched the lamps and confirmed every 
 ## Tests against the real box
 
 `HomeAutomationServerTests/SystemTests/FritzBoxSystemTests.cs`: nine `[SystemFact]` tests against the box in
-Neufahrn - the ninth, since 2026-12-13, reads the box itself ([[FritzBox.Router]]) and works only in the LAN. Run them
+Neufahrn - the ninth, since 2026-12-13, reads the box itself ([[FritzBox.Router]]) and works only at the box's own address. Run them
 with
 `dotnet test --project HomeAutomationServerTests/HomeAutomationServerTests.csproj -c Debug -- --explicit only --filter-class "*FritzBoxSystemTests"`.
 The box is `http://192.168.44.11` in the LAN by default.
