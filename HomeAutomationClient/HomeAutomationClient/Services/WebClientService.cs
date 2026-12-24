@@ -381,9 +381,10 @@ public sealed class WebClientService : IWebClientService
         return PutResult<bool, Gen24BatterySettings>(FormattableString.Invariant($"gen24system/{deviceId}/settings/batteries"), settings, token);
     }
 
-    public Task<ApiResult<bool>> SetGen24TimeOfUse(string deviceId, IEnumerable<Gen24ChargingRule> rules, CancellationToken token = default)
+    public Task<ApiResult<bool>> SetGen24TimeOfUse(string deviceId, IEnumerable<Gen24ChargingRule> rules, bool? allowChargingDuringDerating, CancellationToken token = default)
     {
-        return PutResult<bool, List<Gen24ChargingRule>>(FormattableString.Invariant($"gen24system/{deviceId}/settings/timeOfUse"), [.. rules], token);
+        var query = allowChargingDuringDerating is { } isAllowed ? FormattableString.Invariant($"?allowChargingDuringDerating={isAllowed}") : string.Empty;
+        return PutResult<bool, List<Gen24ChargingRule>>(FormattableString.Invariant($"gen24system/{deviceId}/settings/timeOfUse{query}"), [.. rules], token);
     }
 
     public Task<ApiResult<bool>> SetGen24CommonSettings(string deviceId, Gen24InverterSettings settings, CancellationToken token = default)

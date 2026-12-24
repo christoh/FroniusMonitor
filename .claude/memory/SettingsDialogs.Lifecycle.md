@@ -101,7 +101,7 @@ Why this way round:
 |---|---|---|---|
 | `settings/modbus` | `Gen24ModbusSettings` | `api/config/modbus` | `wanted.GetToken(current)` |
 | `settings/batteries` | `Gen24BatterySettings` | `api/config/batteries` | `GetUpdateToken` |
-| `settings/timeOfUse` | `List<Gen24ChargingRule>` | `api/config/timeofuse` | the whole list, or nothing |
+| `settings/timeOfUse?allowChargingDuringDerating=` | `List<Gen24ChargingRule>` | `api/config/timeofuse` | `wanted.GetToken(current)`: the whole list and the switch, or nothing |
 | `settings/common` | `Gen24InverterSettings` | `api/config/common` | `GetUpdateToken` |
 | `settings/mppt` | `Gen24Mppt` | `api/config/powerunit` | `wanted.GetToken(current)` |
 | `settings/powerLimits` | `Gen24PowerLimitSettings` | `api/config/limit_settings/powerLimits` | `wanted.GetToken(current)` |
@@ -130,11 +130,21 @@ inverter keeps those three groups in three places. Two things about them are wor
   what the client sends, and does not send a zeroed `exportLimit` for a switched off soft limit while the
   protection limit is on - that zero would become the protection's limit. The new firmware also knows a phase
   mode `asymmetricFeedIn`, kept in `ACBRIDGE_MODE_POWER_OUTPUT_U16` of the system config; neither app knows it.
+- **Firmware 1.43.7-1 (config API 12, commands API 11) added `softTimeOfUse` beside the rules** in
+  `api/config/timeofuse`: on, the battery may be charged with more than a maximum charge rule allows while the
+  inverter would otherwise have to reduce its AC power; off, the factory default, the rule always applies.
+  `Gen24TimeOfUseSettings` holds the rules and the switch, because they are **always written together**: that is
+  what the inverter's own web app of that firmware does whichever of the two was changed, and what the inverter
+  makes of only one of them was never tried. (As of 2026-12-24 no write of the switch has been tried on a real
+  inverter at all.) An inverter that does not report the switch is never sent it. The switch is an optional query
+  parameter and not part of the body, so that a client that only knows the list of rules - an older app, the Home
+  Automation connector - goes on working and leaves the switch as the inverter has it.
 
 ## Reading: one snapshot for the whole dialog
 
 `GET {id}/settings` returns a `Gen24SettingsSnapshot` - inverter settings (with `Mppt`, `PowerLimitSettings` and
-`AcSystemSettings` inside), battery settings, charging rules, Modbus settings, firmware versions, nominal AC power.
+`AcSystemSettings` inside), battery settings, charging rules, `AllowChargingDuringDerating` (null where the firmware
+does not know it), Modbus settings, firmware versions, nominal AC power.
 The dialog reads it **once** and hands it to the tabs, so the inverter is asked once rather than four times and all
 tabs show the same moment in time. It going stale costs nothing, because of the read-modify-write above.
 
@@ -479,6 +489,13 @@ the inverter, and they go one at a time because the inverter takes them that way
 (`PUT {id}/settings/batteries`) and the time of use rules as a whole list (`PUT {id}/settings/timeOfUse`). Either
 can be the only one that changed. The settings go first - they are a delta, so a failure there leaves the inverter
 as it was, and stopping before the rules keeps the two from being half applied in the other order.
+
+**The check box under the rules, "Allow charging during derating", belongs to the second of the two** (see
+`softTimeOfUse` above). It is only there where the snapshot says the firmware knows it. The tab sends it only where
+the user moved it, and otherwise sends nothing for it, so the server keeps what the inverter holds at that moment
+and a dialog that was open for a while cannot undo somebody else's change. Its caption and tool tip are our own
+resources: the inverter has the caption in English and German only. `Gen24TimeOfUseApiTests` drives this tab
+through the real web client and controller against a fake inverter.
 
 **Every box is paired with a slider, and that pair is the whole difficulty of this tab.** The box is a `string`
 with the rule on it, because the user types into it; the slider is a `double`, because a slider cannot produce a

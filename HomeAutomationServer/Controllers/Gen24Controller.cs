@@ -149,12 +149,14 @@ public class Gen24SystemController
         {
             var configToken = await ReadConfig(gen24Service!).ConfigureAwait(false);
             var versionToken = (await gen24Service!.GetFroniusJsonResponse("api/status/version", token: HttpContext.RequestAborted).ConfigureAwait(false)).Token;
+            var timeOfUse = Gen24TimeOfUseSettings.Parse(configToken["timeofuse"]);
 
             return Ok(new Gen24SettingsSnapshot
             {
                 InverterSettings = Gen24InverterSettings.Parse(configToken),
                 BatterySettings = Gen24BatterySettings.Parse(configToken["batteries"]?["batteries"]),
-                ChargingRules = Gen24ChargingRule.ParseList(configToken["timeofuse"]),
+                ChargingRules = [.. timeOfUse.Rules],
+                AllowChargingDuringDerating = timeOfUse.AllowChargingDuringDerating,
                 ModbusSettings = Gen24ModbusSettings.Parse(configToken["modbus"]?["modbus"]),
                 SoftwareVersions = Gen24Versions.Parse(versionToken).SwVersions,
                 MaxAcPower = configToken["powerunit"]?["powerunit"]?["system"]?["DEVICE_POWERACTIVE_NOMINAL_F32"].AsDouble(),
@@ -222,19 +224,26 @@ public class Gen24SystemController
 
     /// <summary>
     /// The time of use rules. Unlike the other groups these are not written as a delta: the inverter takes the whole
-    /// list or nothing, so either everything goes or - when the list is unchanged - nothing does.
+    /// list or nothing, so either everything goes or - when nothing is changed - nothing does.
     /// </summary>
+    /// <param name="id">The key of the inverter.</param>
+    /// <param name="rules">All the rules the inverter is to hold.</param>
+    /// <param name="allowChargingDuringDerating">
+    /// Whether the battery may be charged beyond the rules while the inverter would otherwise have to reduce its
+    /// power. Leave it out to keep what the inverter holds. An inverter whose firmware does not know the switch
+    /// (older than 1.43.7-1) is not sent it.
+    /// </param>
     [HttpPut("{id}/settings/timeOfUse")]
     [ApiAuthorize(Roles = "Operator")]
     [ProducesResponseType<bool>(StatusCodes.Status200OK)]
     [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status422UnprocessableEntity)]
-    public Task<IActionResult> SetTimeOfUse([FromRoute] string id, [FromBody] List<Gen24ChargingRule> rules) => WriteSettings
+    public Task<IActionResult> SetTimeOfUse([FromRoute] string id, [FromBody] List<Gen24ChargingRule> rules, [FromQuery] bool? allowChargingDuringDerating = null) => WriteSettings
     (
-        id, "api/config/timeofuse", rules,
-        configToken => Gen24ChargingRule.ParseList(configToken["timeofuse"]),
-        (wanted, current) => wanted.SequenceEqual(current) ? new JsonObject() : Gen24ChargingRule.GetToken(wanted)
+        id, "api/config/timeofuse", new Gen24TimeOfUseSettings { Rules = rules, AllowChargingDuringDerating = allowChargingDuringDerating },
+        configToken => Gen24TimeOfUseSettings.Parse(configToken["timeofuse"]),
+        (wanted, current) => wanted.GetToken(current)
     );
 
     /// <summary>

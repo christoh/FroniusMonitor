@@ -323,6 +323,13 @@
 
 				<Button HorizontalAlignment="Left" Margin="0,6,0,0" Content="{x:Static p:Resources.AddRule}"
 				        Command="{Binding AddChargingRuleCommand}" />
+
+				<!-- How strictly the rules above are kept. Only there on firmware that knows it. The caption is our own
+				     and not the inverter's: the inverter has it in English and German only. -->
+				<CheckBox Classes="Wrap" Margin="0,6,0,0" IsVisible="{Binding ShowAllowChargingDuringDerating}"
+				          Content="{x:Static p:Resources.AllowChargingDuringDerating}"
+				          ToolTip.Tip="{x:Static p:Resources.AllowChargingDuringDeratingToolTip}"
+				          IsChecked="{Binding AllowChargingDuringDerating, Mode=TwoWay}" />
 			</StackPanel>
 		</HeaderedContentControl>
 

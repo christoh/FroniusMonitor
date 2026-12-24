@@ -8,10 +8,10 @@ public partial class Gen24Config : BindableBase, ICloneable
     private static readonly Version minimumStatusApi = new(6, 2, 0);
 
     // The newest major version of each API this software has been checked against. A major version above it may
-    // have breaking changes. configApi 11 came with firmware 1.42.9-1; everything this software reads from the
-    // config was still where it was, so it is accepted.
-    private const int MaximumCommandApiMajor = 10;
-    private const int MaximumConfigApiMajor = 11;
+    // have breaking changes. configApi 11 came with firmware 1.42.9-1, configApi 12 and commandsApi 11 with 1.43.7-1;
+    // everything this software reads and every command it sends was still where it was, so they are accepted.
+    private const int MaximumCommandApiMajor = 11;
+    private const int MaximumConfigApiMajor = 12;
     private const int MaximumComponentsApiMajor = 1;
     private const int MaximumStatusApiMajor = 6;
 

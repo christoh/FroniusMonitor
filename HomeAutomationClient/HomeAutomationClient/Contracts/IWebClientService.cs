@@ -166,8 +166,15 @@ public interface IWebClientService : IDisposable
     /// Writes the time of use rules. These are not a delta: the inverter takes the whole list or nothing, so
     /// either all of them go or - when nothing changed - none.
     /// </summary>
-    /// <returns>True where something was written, false where the inverter already held these rules.</returns>
-    Task<ApiResult<bool>> SetGen24TimeOfUse(string deviceId, IEnumerable<Gen24ChargingRule> rules, CancellationToken token = default);
+    /// <param name="deviceId">The key of the inverter.</param>
+    /// <param name="rules">All the rules the inverter is to hold.</param>
+    /// <param name="allowChargingDuringDerating">
+    /// See <see cref="Gen24TimeOfUseSettings.AllowChargingDuringDerating"/>. Null leaves it as the inverter has it,
+    /// and is what an inverter that does not know the switch gets.
+    /// </param>
+    /// <param name="token">Cancels the request.</param>
+    /// <returns>True where something was written, false where the inverter already held all of this.</returns>
+    Task<ApiResult<bool>> SetGen24TimeOfUse(string deviceId, IEnumerable<Gen24ChargingRule> rules, bool? allowChargingDuringDerating, CancellationToken token = default);
 
     /// <summary>
     /// Writes the name of the system, its time zone and whether it keeps its clock in step. The whole

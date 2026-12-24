@@ -642,6 +642,13 @@
   <data name="RequiresChargingInterval" xml:space="preserve">
 	  <value>L'auto richiede un intervallo di carica</value>
   </data>
+  <data name="AllowChargingDuringDerating" xml:space="preserve">
+    <value>Consenti la carica in caso di riduzione della potenza</value>
+  </data>
+  <data name="AllowChargingDuringDeratingToolTip" xml:space="preserve">
+    <value>Attivo: quando l'inverter dovrebbe altrimenti ridurre la sua potenza, ad esempio a causa del limite di immissione, la batteria può essere caricata con più potenza di quanto consenta una regola per la potenza di carica massima.
+Disattivo: la regola vale sempre, anche se si perde energia solare.</value>
+  </data>
   <data name="AllowChargingPause" xml:space="preserve">
 	  <value>Consenti la pausa di carica</value>
   </data>

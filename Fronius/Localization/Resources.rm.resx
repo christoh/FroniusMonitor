@@ -607,6 +607,13 @@
   <data name="RequiresChargingInterval" xml:space="preserve">
     <value>L'auto dovra in interval da chargiada</value>
   </data>
+  <data name="AllowChargingDuringDerating" xml:space="preserve">
+    <value>Permetter la chargiada en cas da reducziun da la potenza</value>
+  </data>
+  <data name="AllowChargingDuringDeratingToolTip" xml:space="preserve">
+    <value>Activà: Sche l'inverter stuess uschiglio reducir sia potenza, per exempel pervia da la limita d'alimentaziun da la rait, dastga la battaria vegnir chargiada cun dapli potenza che quai ch'ina regla per la potenza da chargiada maximala permetta.
+Deactivà: La regla vala adina, era sch'i va a perder energia solara.</value>
+  </data>
   <data name="AllowChargingPause" xml:space="preserve">
     <value>Permetter la pausa da chargiada</value>
   </data>

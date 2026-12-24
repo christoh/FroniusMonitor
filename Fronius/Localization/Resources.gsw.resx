@@ -639,6 +639,13 @@
   <data name="RequiresChargingInterval" xml:space="preserve">
 	  <value>S Auto bruucht es Ladeintervall</value>
   </data>
+  <data name="AllowChargingDuringDerating" xml:space="preserve">
+    <value>Lade bi Leistigsreduzierig erlaube</value>
+  </data>
+  <data name="AllowChargingDuringDeratingToolTip" xml:space="preserve">
+    <value>Ii: Wänn de Wächselrichter suscht sini Leistig müesst reduziere, zum Biispiil wäge de Iispiisbegränzig, dörf d Batterie mit meh Leistig glade wärde, als e Regle für di maximal Ladeleistig erlaubt.
+Uus: D Regle gilt immer, au wänn debii Solarstrom verlore gaht.</value>
+  </data>
   <data name="AllowChargingPause" xml:space="preserve">
 	  <value>Ladepause erlaube</value>
   </data>

@@ -12,8 +12,9 @@ namespace De.Hochstaetter.HomeAutomationClient.ViewModels.Dialogs;
 /// <remarks>
 /// <para>
 /// Two things go to the inverter from here, and they go separately, because the inverter takes them separately:
-/// the battery settings as a delta, and the time of use rules as a whole list. Both have their own endpoint on
-/// the server, and either can be written without the other - see <see cref="Apply"/>.
+/// the battery settings as a delta, and the time of use rules as a whole list, together with the switch that says
+/// how strictly they are kept. Both have their own endpoint on the server, and either can be written without the
+/// other - see <see cref="Apply"/>.
 /// </para>
 /// <para>
 /// Every box the user types a number into is a <see cref="string"/> property of this view model with the rule on
@@ -41,6 +42,7 @@ public sealed partial class Gen24SelfConsumptionViewModel : ViewModelBase
 
     private Gen24BatterySettings loadedSettings;
     private IReadOnlyList<Gen24ChargingRule> loadedRules;
+    private bool? loadedAllowChargingDuringDerating;
     private bool isLoading;
     private bool isSyncing;
 
@@ -49,13 +51,15 @@ public sealed partial class Gen24SelfConsumptionViewModel : ViewModelBase
         ITabHost owner,
         string deviceId,
         Gen24BatterySettings settings,
-        IEnumerable<Gen24ChargingRule> chargingRules
+        IEnumerable<Gen24ChargingRule> chargingRules,
+        bool? allowChargingDuringDerating
     )
     {
         this.owner = owner;
         this.deviceId = deviceId;
         loadedSettings = settings;
         loadedRules = [.. chargingRules];
+        loadedAllowChargingDuringDerating = allowChargingDuringDerating;
         Settings = settings;
 
         // A battery that may be charged from the grid is charged from the house as well; the inverter does not
@@ -93,6 +97,16 @@ public sealed partial class Gen24SelfConsumptionViewModel : ViewModelBase
     public partial Gen24BatterySettings Settings { get; set; }
 
     public ObservableCollection<Gen24ChargingRuleViewModel> ChargingRules { get; } = [];
+
+    /// <summary>
+    /// Whether the battery may be charged beyond the rules while the inverter would otherwise have to reduce its
+    /// power. See <see cref="Gen24TimeOfUseSettings.AllowChargingDuringDerating"/>.
+    /// </summary>
+    [ObservableProperty]
+    public partial bool AllowChargingDuringDerating { get; set; }
+
+    /// <summary>Firmware older than 1.43.7-1 does not know that switch, and then there is nothing to show.</summary>
+    public bool ShowAllowChargingDuringDerating => loadedAllowChargingDuringDerating is not null;
 
     /// <summary>
     /// Where the state of charge sliders start and end. The battery says what it can take - a nameplate minimum
@@ -301,9 +315,16 @@ public sealed partial class Gen24SelfConsumptionViewModel : ViewModelBase
 
         var wantedRules = ChargingRules.Select(rule => rule.Rule).ToList();
         var settingsChanged = IoC.Get<IGen24JsonService>().GetUpdateToken(Settings, loadedSettings).HasValues();
-        var rulesChanged = !wantedRules.SequenceEqual(loadedRules);
 
-        if (!settingsChanged && !rulesChanged)
+        // Only where the user moved it. Otherwise the server keeps what the inverter holds by then, so a dialog that
+        // was open for a while cannot undo what somebody else did with the switch in the meantime.
+        bool? changedAllowChargingDuringDerating = ShowAllowChargingDuringDerating && AllowChargingDuringDerating != loadedAllowChargingDuringDerating
+            ? AllowChargingDuringDerating
+            : null;
+
+        var timeOfUseChanged = !wantedRules.SequenceEqual(loadedRules) || changedAllowChargingDuringDerating is not null;
+
+        if (!settingsChanged && !timeOfUseChanged)
         {
             await new MessageBox
             {
@@ -332,9 +353,9 @@ public sealed partial class Gen24SelfConsumptionViewModel : ViewModelBase
             }
         }
 
-        if (rulesChanged)
+        if (timeOfUseChanged)
         {
-            var result = await webClient.SetGen24TimeOfUse(deviceId, wantedRules).ConfigureAwait(true);
+            var result = await webClient.SetGen24TimeOfUse(deviceId, wantedRules, changedAllowChargingDuringDerating).ConfigureAwait(true);
 
             if (result.Status != HttpStatusCode.OK)
             {
@@ -346,6 +367,7 @@ public sealed partial class Gen24SelfConsumptionViewModel : ViewModelBase
         // What was just written is what Undo goes back to from now on.
         loadedSettings = (Gen24BatterySettings)Settings.Clone();
         loadedRules = [.. wantedRules.Select(rule => (Gen24ChargingRule)rule.Clone())];
+        loadedAllowChargingDuringDerating = changedAllowChargingDuringDerating ?? loadedAllowChargingDuringDerating;
         Reset();
 
         ToastText = Loc.SettingsSavedToInverter;
@@ -412,6 +434,7 @@ public sealed partial class Gen24SelfConsumptionViewModel : ViewModelBase
                 .ThenBy(rule => rule.EndTime, StringComparer.Ordinal)
                 .Apply(rule => ChargingRules.Add(new Gen24ChargingRuleViewModel(this, rule)));
 
+            AllowChargingDuringDerating = loadedAllowChargingDuringDerating is true;
             CopyFromSettings();
         }
         finally
@@ -603,6 +626,14 @@ public sealed partial class Gen24SelfConsumptionViewModel : ViewModelBase
             Gen24ChargingSources.Home => (true, false),
             _ => (false, false),
         };
+    }
+
+    partial void OnAllowChargingDuringDeratingChanged(bool value)
+    {
+        if (!isLoading)
+        {
+            ToastText = null;
+        }
     }
 
     partial void OnEnableDangerChanged(bool value)

@@ -17,6 +17,7 @@ public partial class SelfConsumptionOptimizationViewModel(
 
     private Gen24BatterySettings oldSettings = null!;
     private BindableCollection<Gen24ChargingRule> oldChargingRules = null!;
+    private bool? oldAllowChargingDuringDerating;
 
     #pragma warning disable CA1822 // Mark members as static
     public IEnumerable<ChargingRuleType> RuleTypes => ruleTypes;
@@ -129,6 +130,16 @@ public partial class SelfConsumptionOptimizationViewModel(
         set => Set(ref field, value);
     } = null!;
 
+    /// <summary>
+    /// See <see cref="Gen24TimeOfUseSettings.AllowChargingDuringDerating"/>. Null where the firmware does not know the
+    /// switch, and then the view does not show it.
+    /// </summary>
+    public bool? AllowChargingDuringDerating
+    {
+        get;
+        set => Set(ref field, value);
+    }
+
     [SuppressMessage("ReSharper", "StringLiteralTypo")]
     internal override async Task OnInitialize()
     {
@@ -190,6 +201,7 @@ public partial class SelfConsumptionOptimizationViewModel(
             }
 
             oldChargingRules = Gen24ChargingRule.Parse(configToken["timeofuse"], Ctx);
+            oldAllowChargingDuringDerating = Gen24TimeOfUseSettings.Parse(configToken["timeofuse"]).AllowChargingDuringDerating;
             Undo();
         }
         finally
@@ -286,6 +298,7 @@ public partial class SelfConsumptionOptimizationViewModel(
     {
         Dispatcher.Invoke(() => { ChargingRules = new BindableCollection<Gen24ChargingRule>(((BindableCollection<Gen24ChargingRule>)oldChargingRules.Clone()).OrderBy(r => r.StartTime).ThenBy(r => r.EndTime), SynchronizationContext.Current); });
 
+        AllowChargingDuringDerating = oldAllowChargingDuringDerating;
         Settings = (Gen24BatterySettings)oldSettings.Clone();
         socMin = Settings.SocMin ?? 5;
         socMax = Settings.SocMax ?? 100;
@@ -358,12 +371,13 @@ public partial class SelfConsumptionOptimizationViewModel(
                 return;
             }
 
-            var rulesChanged = !ChargingRules.SequenceEqual(oldChargingRules);
             var updateToken = Gen24JsonService.GetUpdateToken(Settings, oldSettings);
             var nonRulesChanged = updateToken.HasValues();
-            var rulesToken = Gen24ChargingRule.GetToken(ChargingRules);
+            var timeOfUse = new Gen24TimeOfUseSettings { Rules = [.. ChargingRules], AllowChargingDuringDerating = AllowChargingDuringDerating };
+            var timeOfUseToken = timeOfUse.GetToken(new Gen24TimeOfUseSettings { Rules = [.. oldChargingRules], AllowChargingDuringDerating = oldAllowChargingDuringDerating });
+            var timeOfUseChanged = timeOfUseToken.HasValues();
 
-            if (!updateToken.HasValues() && !rulesChanged)
+            if (!nonRulesChanged && !timeOfUseChanged)
             {
                 ShowNoSettingsChanged();
                 return;
@@ -377,9 +391,9 @@ public partial class SelfConsumptionOptimizationViewModel(
                 }
             }
 
-            if (rulesChanged)
+            if (timeOfUseChanged)
             {
-                if (!await UpdateInverter("api/config/timeofuse", rulesToken).ConfigureAwait(false))
+                if (!await UpdateInverter("api/config/timeofuse", timeOfUseToken).ConfigureAwait(false))
                 {
                     return;
                 }
@@ -387,6 +401,7 @@ public partial class SelfConsumptionOptimizationViewModel(
 
             oldSettings = Settings;
             oldChargingRules = ChargingRules;
+            oldAllowChargingDuringDerating = AllowChargingDuringDerating;
 
             if (Gen24Service == DataCollectionService.Gen24Service && DataCollectionService.HomeAutomationSystem?.Gen24Config != null)
             {

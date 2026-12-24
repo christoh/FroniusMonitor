@@ -178,6 +178,25 @@ namespace De.Hochstaetter.Fronius.Localization {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to Allow charging during derating.
+        /// </summary>
+        public static string AllowChargingDuringDerating {
+            get {
+                return ResourceManager.GetString("AllowChargingDuringDerating", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to On: While the inverter would otherwise have to reduce its power, because of the export limit for instance, the battery may be charged with more than a rule for the maximum charging power allows.
+        ///Off: The rule always applies, even if solar power is lost.
+        /// </summary>
+        public static string AllowChargingDuringDeratingToolTip {
+            get {
+                return ResourceManager.GetString("AllowChargingDuringDeratingToolTip", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///   Looks up a localized string similar to Allow charging from home battery.
         /// </summary>
         public static string AllowChargingFromBattery {

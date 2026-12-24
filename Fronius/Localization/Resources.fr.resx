@@ -604,6 +604,13 @@
   <data name="RequiresChargingInterval" xml:space="preserve">
     <value>Le véhicule nécessite un intervalle de charge</value>
   </data>
+  <data name="AllowChargingDuringDerating" xml:space="preserve">
+    <value>Autoriser la charge en cas de réduction de puissance</value>
+  </data>
+  <data name="AllowChargingDuringDeratingToolTip" xml:space="preserve">
+    <value>Activé : lorsque l'onduleur devrait sinon réduire sa puissance, par exemple à cause de la limite d'injection, la batterie peut être chargée avec plus de puissance que ne le permet une règle de puissance de charge maximale.
+Désactivé : la règle s'applique toujours, même si de l'énergie solaire est perdue.</value>
+  </data>
   <data name="AllowChargingPause" xml:space="preserve">
     <value>Autoriser la pause de charge</value>
   </data>

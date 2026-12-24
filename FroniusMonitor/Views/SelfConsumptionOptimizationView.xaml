@@ -443,6 +443,9 @@
 
                 <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="0,8,0,0">
                     <Button Content="{l:Resource AddRule}" Width="Auto" Command="{Binding AddChargingRuleCommand}" />
+                    <CheckBox Content="{l:Resource AllowChargingDuringDerating}" ToolTip="{l:Resource AllowChargingDuringDeratingToolTip}"
+                              Margin="16,0,0,0" VerticalAlignment="Center" IsChecked="{Binding AllowChargingDuringDerating}"
+                              Visibility="{Binding AllowChargingDuringDerating, Converter={co:NullToVisibility}}" />
                 </StackPanel>
             </Grid>
         </GroupBox>

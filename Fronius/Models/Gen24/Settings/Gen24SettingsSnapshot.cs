@@ -31,6 +31,13 @@ public class Gen24SettingsSnapshot
     /// </summary>
     public List<Gen24ChargingRule> ChargingRules { get; set; } = [];
 
+    /// <summary>
+    /// Whether the battery may be charged beyond those rules while the inverter would otherwise have to reduce its
+    /// power, or <see langword="null"/> where the firmware does not know the switch.
+    /// See <see cref="Gen24TimeOfUseSettings.AllowChargingDuringDerating"/>.
+    /// </summary>
+    public bool? AllowChargingDuringDerating { get; set; }
+
     public Gen24ModbusSettings? ModbusSettings { get; set; }
 
     /// <summary>The firmware versions, keyed the way the inverter reports them - "GEN24" among them.</summary>

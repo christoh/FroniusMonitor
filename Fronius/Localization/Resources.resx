@@ -693,6 +693,13 @@
   <data name="RequiresChargingInterval" xml:space="preserve">
 	  <value>Car requires a charging interval</value>
   </data>
+  <data name="AllowChargingDuringDerating" xml:space="preserve">
+    <value>Allow charging during derating</value>
+  </data>
+  <data name="AllowChargingDuringDeratingToolTip" xml:space="preserve">
+    <value>On: While the inverter would otherwise have to reduce its power, because of the export limit for instance, the battery may be charged with more than a rule for the maximum charging power allows.
+Off: The rule always applies, even if solar power is lost.</value>
+  </data>
   <data name="AllowChargingPause" xml:space="preserve">
 	  <value>Allow charging pause</value>
   </data>

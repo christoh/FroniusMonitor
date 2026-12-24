@@ -118,7 +118,7 @@ public sealed partial class Gen24SettingsDialogViewModel(DialogParameters parame
             : null;
 
         SelfConsumption = snapshot.BatterySettings is { } batterySettings
-            ? new Gen24SelfConsumptionViewModel(this, DeviceId, batterySettings, snapshot.ChargingRules)
+            ? new Gen24SelfConsumptionViewModel(this, DeviceId, batterySettings, snapshot.ChargingRules, snapshot.AllowChargingDuringDerating)
             : null;
 
         // The limits of the state of charge sliders come from the live battery rather than from the snapshot, so

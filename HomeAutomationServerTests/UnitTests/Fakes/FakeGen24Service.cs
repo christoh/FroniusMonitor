@@ -17,7 +17,9 @@ namespace De.Hochstaetter.HomeAutomationServerTests.UnitTests.Fakes;
 /// fault in how the rounds hand over to each other does not show.
 /// </para>
 /// <para>
-/// What the collector does not ask for on its own - events, commands, the inverter's texts - is not supported.
+/// What the collector does not ask for on its own - events, commands, the inverter's texts - is not supported. What
+/// is written to it is kept in <see cref="Writes"/> and changes nothing: a test that wants the inverter to hold
+/// something says so in <see cref="Configuration"/>.
 /// </para>
 /// </remarks>
 internal sealed class FakeGen24Service : IGen24Service
@@ -30,6 +32,7 @@ internal sealed class FakeGen24Service : IGen24Service
 
     private readonly Lock gate = new();
     private readonly List<string> reads = [];
+    private readonly List<(string Path, JsonNode Token)> writes = [];
     private readonly Dictionary<string, Queue<Exception>> failures = [];
 
     public WebConnection? Connection { get; set; }
@@ -42,6 +45,24 @@ internal sealed class FakeGen24Service : IGen24Service
             lock (gate)
             {
                 return [.. reads];
+            }
+        }
+    }
+
+    /// <summary>
+    /// What a read is answered with. The serial number is enough for the collector, because that is what gives the
+    /// inverter its id.
+    /// </summary>
+    public JsonObject Configuration { get; set; } = new() { ["serialNumber"] = "12345678" };
+
+    /// <summary>Everything that was written, in the order it came.</summary>
+    public IReadOnlyList<(string Path, JsonNode Token)> Writes
+    {
+        get
+        {
+            lock (gate)
+            {
+                return [.. writes];
             }
         }
     }
@@ -80,10 +101,18 @@ internal sealed class FakeGen24Service : IGen24Service
 
     public async ValueTask<(JsonNode Token, HttpStatusCode StatusCode)> GetFroniusJsonResponse(string request, JsonNode? jToken = null, IEnumerable<HttpStatusCode>? allowedStatusCodes = null, CancellationToken token = default)
     {
-        await AnswerAsync(request, token).ConfigureAwait(false);
+        if (jToken is not null)
+        {
+            lock (gate)
+            {
+                writes.Add((request, jToken.DeepClone()));
+            }
 
-        // Enough for a configuration with a serial number, which is what gives the inverter its id.
-        return (new JsonObject { ["serialNumber"] = "12345678" }, HttpStatusCode.OK);
+            return (new JsonObject(), HttpStatusCode.OK);
+        }
+
+        await AnswerAsync(request, token).ConfigureAwait(false);
+        return (Configuration.DeepClone(), HttpStatusCode.OK);
     }
 
     public async ValueTask<Gen24StandByStatus?> GetInverterStandByStatus(CancellationToken token = default)

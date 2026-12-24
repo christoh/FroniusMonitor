@@ -645,6 +645,13 @@
   <data name="RequiresChargingInterval" xml:space="preserve">
 	  <value>Das Auto benötigt ein Ladeinterval</value>
   </data>
+  <data name="AllowChargingDuringDerating" xml:space="preserve">
+    <value>Laden bei Leistungsreduzierung erlauben</value>
+  </data>
+  <data name="AllowChargingDuringDeratingToolTip" xml:space="preserve">
+    <value>Ein: Wenn der Wechselrichter sonst seine Leistung reduzieren müsste, zum Beispiel wegen der Einspeisebegrenzung, darf die Batterie mit mehr Leistung geladen werden, als eine Regel für die maximale Ladeleistung erlaubt.
+Aus: Die Regel gilt immer, auch wenn dadurch Solarstrom verloren geht.</value>
+  </data>
   <data name="AllowChargingPause" xml:space="preserve">
 	  <value>Ladepause erlauben</value>
   </data>

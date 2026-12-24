@@ -52,7 +52,10 @@ public class Gen24SelfConsumptionViewModelTests
     };
 
     private static Gen24SelfConsumptionViewModel Tab(params Gen24ChargingRule[] rules) =>
-        new(new Host(), "test", Loaded(), rules);
+        new(new Host(), "test", Loaded(), rules, null);
+
+    private static Gen24SelfConsumptionViewModel TabWithSwitch(bool? allowChargingDuringDerating) =>
+        new(new Host(), "test", Loaded(), [], allowChargingDuringDerating);
 
     private static Gen24ChargingRule Rule(string start, string end, ChargingRuleType type = ChargingRuleType.MaximumCharge, int power = 5000, bool isActive = true) => new()
     {
@@ -106,7 +109,7 @@ public class Gen24SelfConsumptionViewModelTests
         settings.ChargeFromAc = false;
         settings.ChargeFromGrid = true;
 
-        var tab = new Gen24SelfConsumptionViewModel(new Host(), "test", settings, []);
+        var tab = new Gen24SelfConsumptionViewModel(new Host(), "test", settings, [], null);
 
         Assert.Equal(Gen24ChargingSources.HomeAndGrid, tab.SelectedChargingSources);
         Assert.True(tab.Settings.ChargeFromAc);
@@ -225,7 +228,7 @@ public class Gen24SelfConsumptionViewModelTests
         var settings = Loaded();
         settings.RequestedGridPower = 0;
 
-        var tab = new Gen24SelfConsumptionViewModel(new Host(), "test", settings, []);
+        var tab = new Gen24SelfConsumptionViewModel(new Host(), "test", settings, [], null);
 
         Assert.Equal("0", tab.RequestedGridPowerText);
         Assert.Equal(-0.305d, tab.LogGridPower, 6);
@@ -294,6 +297,31 @@ public class Gen24SelfConsumptionViewModelTests
         Assert.Equal(Gen24ChargingSources.Home, tab.SelectedChargingSources);
         Assert.Single(tab.ChargingRules);
         Assert.Empty(tab.Problems());
+    }
+
+    [Theory]
+    [InlineData(null, false, false)] // firmware older than 1.43.7-1
+    [InlineData(false, true, false)]
+    [InlineData(true, true, true)]
+    public void The_switch_for_charging_during_derating_is_there_where_the_firmware_knows_it(bool? reported, bool isShown, bool isOn)
+    {
+        var tab = TabWithSwitch(reported);
+
+        Assert.Equal(isShown, tab.ShowAllowChargingDuringDerating);
+        Assert.Equal(isOn, tab.AllowChargingDuringDerating);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Undo_puts_the_switch_for_charging_during_derating_back(bool reported)
+    {
+        var tab = TabWithSwitch(reported);
+        tab.AllowChargingDuringDerating = !reported;
+
+        tab.UndoCommand.Execute(null);
+
+        Assert.Equal(reported, tab.AllowChargingDuringDerating);
     }
 
     [Fact]
