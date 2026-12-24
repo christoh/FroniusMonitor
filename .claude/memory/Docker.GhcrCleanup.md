@@ -261,6 +261,28 @@ would cost next to nothing where freed blocks keep their old, compressed and so 
 Zero-filling the free space would test it, by the next snapshot's size, but the developer declined it on
 2026-11-28: it is either `fstrim` or nothing, and the backup costs little. Do not propose it again.
 
+## Rolling out a branch without touching `:latest` in the registry
+
+Done on 2026-12-24 for `1c018abb`, before the branch was merged. `:latest` in GHCR is what every user pulls, and a
+manual run of the publish workflow on a branch would push exactly that tag, so the images went to the hosts directly:
+
+- **Build on the developer's PC** (Docker Desktop, amd64, about 8 minutes) from a fresh clone of the pushed branch, so
+  that nothing uncommitted gets in and GitInfo sees the tags:
+  `docker buildx build --builder desktop-linux --platform linux/arm64 --provenance=false --target server
+  -t ghcr.io/christoh/home-automation-server:branch-<sha> -o type=docker,dest=server.tar .`, and the same with `client`.
+  Not `docker buildx bake`: its `index:` annotations need a multi-platform push.
+- **On the host**: `docker tag …:latest …:before-<sha>` first, because the nightly prune on amazon2 deletes the old
+  image as soon as it has no tag; then `ssh <host> docker load < server.tar`, `docker tag …:branch-<sha> …:latest` and
+  `docker compose up -d --no-deps --pull never <service>`. **`--pull never` is essential**: both services have
+  `pull_policy: always` and would fetch the registry's `:latest` over the one just loaded.
+- **It lasts until the next pull.** Any later `docker compose pull` or plain `up` on the host puts the published
+  `master` image back; a restart or a reboot does not.
+- The server is the service `home-automation` in `~/docker/home-automation` on the Raspberry Pi (`192.168.44.50`,
+  arm64), the browser client the one on amazon2 described above.
+- **After a server restart the inverter needs about a minute and a half to find the FRITZ! meters again** that it
+  reads from our Modbus server. Until then they show no power, and the log fills with `IllegalDataAddress` warnings
+  while the inverter probes registers. That is not a fault of the new image.
+
 ## Why "dangling" is not "untagged"
 
 A naive read of "dangling images" is "anything without a tag" - that is wrong here and deleting on that basis
