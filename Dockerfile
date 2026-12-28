@@ -308,7 +308,9 @@ EOF
 # ----- Server runner -----
 
 # Last on purpose, so that a plain "docker build ." builds the server, as it did before the two Dockerfiles merged.
-FROM mcr.microsoft.com/dotnet/aspnet:11.0-alpine AS server
+# The Alpine version by name: 11.0-alpine moves to a new Alpine only about a month after its release, while the client
+# image follows alpine:latest at once. Change it here and in the label below when the next Alpine is out.
+FROM mcr.microsoft.com/dotnet/aspnet:11.0-alpine3.25 AS server
 
 # The OCI image labels GitHub reads: source attaches the package to this repository (and so inherits its
 # visibility and README), description and licenses show on the package page. In the runner stage on purpose -
@@ -323,7 +325,7 @@ LABEL org.opencontainers.image.title="Home Automation Server" \
       org.opencontainers.image.licenses="AGPL-3.0-only" \
       org.opencontainers.image.vendor="Christoph Hochstätter" \
       org.opencontainers.image.authors="Christoph Hochstätter" \
-      org.opencontainers.image.base.name="mcr.microsoft.com/dotnet/aspnet:11.0-alpine"
+      org.opencontainers.image.base.name="mcr.microsoft.com/dotnet/aspnet:11.0-alpine3.25"
 COPY --from=shell-files / /
 COPY --from=server-builder /runner/ /
 # The browser client, as the very same layer the client image has - see the matching line there.

@@ -57,6 +57,13 @@ from `http://` to `https://` before `apt-get update` - see "Building and pushing
 for why. `.ashrc` and `/etc/motd` stay per image on purpose: they name the
 image, and the server's has the `doas`/`root` aliases for its non-root `app` user.
 
+**The server's base image names its Alpine version** (`aspnet:11.0-alpine3.25`, since 2026-12-28), the client's does
+not (`alpine:latest`). Microsoft publishes a new Alpine under a tag with its version first and moves the floating
+`11.0-alpine` about a month later (`documentation/supported-tags.md` in dotnet/dotnet-docker), so a rebuild alone
+left the server on 3.24 while the client was on 3.25 already. The price: nothing moves the server to the next Alpine
+by itself. When one is out, change the `FROM` line and the `base.name` label, both in the server runner stage, after
+checking that the new tag exists for amd64, arm64 and arm/v7.
+
 ## OCI labels (added 2026-09-15)
 
 Both runner stages (`client`, `server`) of the Dockerfile carry the `org.opencontainers.image.*` labels -
